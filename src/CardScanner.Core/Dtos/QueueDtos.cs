@@ -36,3 +36,31 @@ public sealed class QueueItemDto : QueueItemRequest
     public string? Error { get; set; }
     public DateTime CreatedAt { get; set; }
 }
+
+/// <summary>Antwoord van <c>GET /api/queue</c>: de items met het totaal (som van de aantallen) en de totale waarde (som van aantal × prijs).</summary>
+public sealed class QueueListResult
+{
+    public List<QueueItemDto> Items { get; set; } = [];
+
+    /// <summary>Het totaal aantal kaarten: de som van <see cref="QueueItemRequest.Quantity"/>.</summary>
+    public int TotalQuantity { get; set; }
+
+    /// <summary>De totale waarde in euro: de som van aantal × prijs.</summary>
+    public decimal TotalValue { get; set; }
+}
+
+/// <summary>
+/// Antwoord van <c>POST /api/queue</c>. <see cref="Merged"/> is true als het item is samengevoegd met een bestaand
+/// Queued-item met dezelfde printing, conditie, taal en vlaggen (dan is alleen het aantal verhoogd).
+/// </summary>
+public sealed class QueueAddResult
+{
+    public QueueItemDto Item { get; set; } = new();
+    public bool Merged { get; set; }
+}
+
+/// <summary>Body van <c>POST /api/queue/{id}/failed</c>.</summary>
+public sealed class QueueFailedRequest
+{
+    public string? Reason { get; set; }
+}

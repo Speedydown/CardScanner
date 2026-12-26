@@ -87,3 +87,12 @@ public sealed class CardSearchResult
     public CardCandidate Card { get; set; } = new();
     public PriceInfo? Prices { get; set; }
 }
+
+/// <summary>Antwoord van <c>GET /api/prices/suggest</c>: de prijzen van een product en de herberekende voorgestelde prijs.</summary>
+public sealed class PriceSuggestion
+{
+    public Game Game { get; set; }
+    public int IdProduct { get; set; }
+    public PriceInfo? Prices { get; set; }
+    public decimal? SuggestedPrice { get; set; }
+}

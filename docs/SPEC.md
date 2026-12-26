@@ -71,12 +71,17 @@ De afbeelding komt van TCGdex: `{image}/high.png`, zonder key.
   - Schermen: **Scan** (voorkant, optioneel achterkant, versturen), **Resultaat/bewerken**, **Queue** (overzicht) en **Instellingen**.
 - `src/CardScanner.Core`: gedeelde DTO's (ScanResult, CardCandidate, PriceInfo, QueueItem, enums Condition/Language/QueueStatus).
 - `src/CardScanner.Server`: ASP.NET Core minimal API.
-  - `POST /api/scan` (multipart: `front`, optioneel `back`) geeft een ScanResult (kandidaten, conditie, onderbouwing, prijzen, voorgestelde prijs, scanId).
+  - `POST /api/scan` (multipart: `front`, optioneel `back` en `game-hint`) geeft een ScanResult (kandidaten, conditie, onderbouwing, prijzen, voorgestelde prijs, scanId). De foto's komen in `Storage:PhotoPath\yyyy\MM\{scanId}_front.jpg`. De Scan staat in de database zodra de foto's er zijn. Mislukt de herkenning, dan volgt een 502 met `scanId` in de problem details.
   - `GET /api/cards/search?q=&game=` geeft printings met prijzen (voor handmatig corrigeren; game = Magic of Pokemon).
-  - `GET /api/queue?status=`, `POST /api/queue`, `PUT /api/queue/{id}` en `DELETE /api/queue/{id}`.
-  - `POST /api/queue/{id}/posted` en `POST /api/queue/{id}/failed`.
-  - `GET /api/photos/{id}` levert de opgeslagen foto's.
-  - `GET /health`.
+  - `GET /api/prices/suggest?idProduct=&game=&condition=&language=&foil=&firstEdition=&reverseHolo=` berekent de voorgestelde prijs opnieuw als de app iets wijzigt.
+  - `GET /api/queue?status=&game=` (zonder status: alles) geeft `{ items, totalQuantity, totalValue }`. `totalValue` is de som van aantal × prijs.
+  - `POST /api/queue` geeft `{ item, merged }`. **Dubbele scan:** staat dezelfde kaart (Game, IdProduct, Condition, Language, IsFoil, IsFirstEdition, IsReverseHolo) al op `Queued`, dan gaat alleen het aantal omhoog. De prijs blijft dan gelijk, de opmerking wordt aangevuld en `merged` is true (200). Anders komt er een nieuw item (201).
+  - `PUT /api/queue/{id}` en `DELETE /api/queue/{id}` werken alleen bij `Queued`, anders volgt een 409.
+  - `POST /api/queue/{id}/posted`, `POST /api/queue/{id}/failed` (body `{ reason }`) en `POST /api/queue/{id}/requeue`. Requeue zet een item met status Failed of Posting terug op Queued, zodat het opnieuw gepost kan worden.
+  - `GET /api/photos/{scanId}/{front|back}` levert de opgeslagen foto.
+  - `GET /health` geeft de status, of de database bereikbaar is, de leeftijd van de catalogusbestanden en de Claude-mode (zonder secrets). Is de database onbereikbaar, dan 503.
+  - **Alleen het lokale netwerk:** een middleware laat alleen loopback en de private ranges toe (10/8, 172.16/12, 192.168/16, fe80::/10, fc00::/7). De rest krijgt een 403. De ranges zijn instelbaar via `Network:AllowedRanges` (CIDR; vervangt de standaard). Fouten komen als problem details.
+  - Er is een logbestand per dag in `Logs:Path` (standaard `C:\CardScanner\logs`, 31 dagen bewaard). Een leeg pad betekent: geen logbestand.
   - Herkenning achter `ICardRecognizer` (`src/CardScanner.Server/Recognition`), keuze via `Claude:Mode` = `Cli` | `Api` (standaard `Cli`). Het model is instelbaar (`Claude:Model`), standaard `claude-sonnet-5-5`; time-out `Claude:TimeoutSeconds` (120).
     - **Cli** (afspraak met Teake, gaat vóór de rest): Claude Code CLI headless (`claude -p --output-format json --tools Read --allowedTools Read(./**) --permission-mode dontAsk --safe-mode --strict-mcp-config --no-session-persistence`) met het long-lived OAuth-token van het abonnement (`claude setup-token`) in `Claude:OAuthToken` of de env var `CLAUDE_CODE_OAUTH_TOKEN`. Als er een token is, krijgt het proces geen `ANTHROPIC_API_KEY` mee (die zou voorgaan). De foto's gaan naar een tijdelijke werkmap (`Claude:WorkPath`, standaard %TEMP%\cardscanner-claude), die altijd wordt opgeruimd. Pad naar claude: `Claude:CliPath`, anders PATH en de bekende installatiepaden. Draait de service als LocalSystem, zet dan `Claude:CliPath`.
     - **Api**: Anthropic Messages API (`anthropic-version: 2026-10-21`) met beide foto's als base64 en gestructureerde output via één tool `record_card` (`strict: true`, `tool_choice: auto`; geforceerde tool-keuze geeft op de huidige modellen een 400). Key in `Anthropic:ApiKey`/`ANTHROPIC_API_KEY` (of `Claude:ApiKey`). Server-side fallbacks bij een weigering (`Claude:UseFallbacks`).

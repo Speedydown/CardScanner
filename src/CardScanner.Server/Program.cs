@@ -2,7 +2,13 @@ using CardScanner.Core;
 using CardScanner.Server.Catalog;
 using CardScanner.Server.Configuration;
 using CardScanner.Server.Data;
+using CardScanner.Server.Health;
+using CardScanner.Server.Network;
+using CardScanner.Server.Pricing;
+using CardScanner.Server.Queue;
 using CardScanner.Server.Recognition;
+using CardScanner.Server.Scanning;
+using Serilog;
 
 // Als Windows-service is de werkmap System32: zet de content root op de map van de exe.
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -13,11 +19,18 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 builder.Host.UseWindowsService(o => o.ServiceName = "CardScanner");
 
 builder.Configuration.AddCardScannerSecrets();
+builder.Logging.AddCardScannerFileLog(builder.Configuration);
+
 builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection(StorageOptions.SectionName));
+builder.Services.Configure<NetworkOptions>(builder.Configuration.GetSection(NetworkOptions.SectionName));
 builder.Services.ConfigureHttpJsonOptions(o => CardScannerJson.Configure(o.SerializerOptions));
+builder.Services.AddProblemDetails();
 builder.Services.AddCardScannerDatabase(builder.Configuration);
 builder.Services.AddCardCatalog(builder.Configuration);
 builder.Services.AddCardRecognition(builder.Configuration);
+builder.Services.AddSingleton<PhotoStore>();
+builder.Services.AddScoped<ScanService>();
+builder.Services.AddScoped<QueueService>();
 
 var app = builder.Build();
 
@@ -27,8 +40,17 @@ if (app.Configuration.GetValue("Database:MigrateOnStartup", defaultValue: true))
     app.Services.MigrateCardScannerDatabase();
 }
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.UseExceptionHandler();
+
+// Dan het netwerkfilter: verzoeken van buiten het LAN komen nergens anders.
+app.UseMiddleware<LanFilterMiddleware>();
+app.UseStatusCodePages();
+
+app.MapHealthEndpoints();
 app.MapCardCatalogEndpoints();
+app.MapPriceEndpoints();
+app.MapScanEndpoints();
+app.MapQueueEndpoints();
 
 app.Run();
 
