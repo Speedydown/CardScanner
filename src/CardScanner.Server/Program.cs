@@ -1,0 +1,30 @@
+using CardScanner.Core;
+using CardScanner.Server.Configuration;
+using CardScanner.Server.Data;
+
+// Als Windows-service is de werkmap System32: zet de content root op de map van de exe.
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = AppContext.BaseDirectory,
+});
+builder.Host.UseWindowsService(o => o.ServiceName = "CardScanner");
+
+builder.Configuration.AddCardScannerSecrets();
+builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection(StorageOptions.SectionName));
+builder.Services.ConfigureHttpJsonOptions(o => CardScannerJson.Configure(o.SerializerOptions));
+builder.Services.AddCardScannerDatabase(builder.Configuration);
+
+var app = builder.Build();
+
+// Op de dev-pc wijst de connectionstring naar de echte database op server: daar niet automatisch migreren.
+if (app.Configuration.GetValue("Database:MigrateOnStartup", defaultValue: true))
+{
+    app.Services.MigrateCardScannerDatabase();
+}
+
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+
+app.Run();
+
+public partial class Program;

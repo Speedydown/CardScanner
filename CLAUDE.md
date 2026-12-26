@@ -12,6 +12,13 @@ Scan Magic-kaarten met de telefoon. Claude herkent de kaart en de conditie, de p
 - Server: `dotnet build src/CardScanner.Server`. Tests: `dotnet test`.
 - Emulators/Docker: volg de memory-pc-skill (`Start-MemoryPcEmulator`).
 
+## Database & configuratie
+- Solution: `CardScanner.slnx` (Core, Server, tests/CardScanner.Tests; de App komt er later bij).
+- EF Core **9.0.x** met Pomelo 9.0.0 (er is nog geen Pomelo voor EF 10/11). Houd de EF-pakketten op 9.0.x. Migrations staan in `src/CardScanner.Server/Data/Migrations`. Nieuwe maak je met `dotnet ef migrations add <Naam> --project src/CardScanner.Server --output-dir Data/Migrations`. De server past ze bij het opstarten toe (`Database.Migrate`).
+- Database `cardscanner` (utf8mb4) met gebruiker `'cardscanner'@'%'`, die alleen `GRANT ALL ON cardscanner.*` heeft, staat op server:3306 (MySQL 8.0.18). Tabelnamen zijn daar lowercase (`lower_case_table_names=1`).
+- Waar de connectionstring (`ConnectionStrings:CardScanner`) vandaan komt, de laatste wint: `%USERPROFILE%\.cardscanner\appsettings.Production.json` (dev, `Server=server`), dan `appsettings.Production.json` in de map boven de app (server: `C:\CardScanner\appsettings.Production.json`, `Server=localhost`), dan de env var `CARDSCANNER_DB`. Een voorbeeld staat in `src/CardScanner.Server/appsettings.Production.example.json`.
+- Foto's: `Storage:PhotoPath`, standaard `E:\CardScanner\photos`.
+
 ## Regels
 - **Publieke repo: commit nooit secrets.** Dat geldt voor de DB-wachtwoorden, de Anthropic API key en Cardmarket-gegevens. De server leest ze uit `appsettings.Production.json` (git-ignored) of uit de env vars `CARDSCANNER_DB` en `ANTHROPIC_API_KEY`.
 - Deploy self-contained win-x64 naar `C:\CardScanner\app` op server, als Windows-service op poort 5090.

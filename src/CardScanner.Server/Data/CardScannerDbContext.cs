@@ -1,0 +1,74 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+namespace CardScanner.Server.Data;
+
+public class CardScannerDbContext(DbContextOptions<CardScannerDbContext> options) : DbContext(options)
+{
+    /// <summary>Naam van de index waarmee dubbele queue-items worden samengevoegd.</summary>
+    public const string DuplicateMergeIndexName = "IX_QueueItems_DuplicateMerge";
+
+    public DbSet<Scan> Scans => Set<Scan>();
+    public DbSet<QueueItem> QueueItems => Set<QueueItem>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        // Enums als leesbare tekst in de database, net als in de JSON.
+        configurationBuilder.Properties<Core.Game>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<Core.Condition>().HaveConversion<string>().HaveMaxLength(2);
+        configurationBuilder.Properties<Core.Language>().HaveConversion<string>().HaveMaxLength(24);
+        configurationBuilder.Properties<Core.QueueStatus>().HaveConversion<string>().HaveMaxLength(16);
+
+        // We slaan altijd UTC op; datetime(6) onthoudt geen Kind, dus markeer gelezen waarden weer als UTC.
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+        configurationBuilder.Properties<DateTime?>().HaveConversion<UtcDateTimeConverter>();
+    }
+
+    private sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(
+        v => v.Kind == DateTimeKind.Local ? v.ToUniversalTime() : v,
+        v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Scan>(e =>
+        {
+            e.ToTable("Scans");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.FrontPhotoPath).HasMaxLength(500);
+            e.Property(x => x.BackPhotoPath).HasMaxLength(500);
+            e.Property(x => x.RawClaudeJson).HasColumnType("longtext");
+            e.HasIndex(x => x.CreatedAt);
+        });
+
+        modelBuilder.Entity<QueueItem>(e =>
+        {
+            e.ToTable("QueueItems");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.SetCode).HasMaxLength(16);
+            e.Property(x => x.SetName).HasMaxLength(200);
+            e.Property(x => x.CollectorNumber).HasMaxLength(32);
+            e.Property(x => x.Comment).HasMaxLength(1000);
+            e.Property(x => x.Error).HasMaxLength(2000);
+            e.Property(x => x.ImageUrl).HasMaxLength(500);
+            e.Property(x => x.Price).HasPrecision(10, 2);
+            e.Property(x => x.TrendSnapshot).HasPrecision(10, 2);
+            e.Property(x => x.LowSnapshot).HasPrecision(10, 2);
+            e.Property(x => x.Avg30Snapshot).HasPrecision(10, 2);
+
+            e.HasOne(x => x.Scan).WithMany().HasForeignKey(x => x.ScanId).OnDelete(DeleteBehavior.SetNull);
+
+            e.HasIndex(x => new
+            {
+                x.Status,
+                x.Game,
+                x.IdProduct,
+                x.Condition,
+                x.Language,
+                x.IsFoil,
+                x.IsFirstEdition,
+                x.IsReverseHolo,
+            }).HasDatabaseName(DuplicateMergeIndexName);
+        });
+    }
+}
