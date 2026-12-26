@@ -151,6 +151,31 @@ public sealed class ClaudeResponseParserTests
     }
 
     [Fact]
+    public void Parses_pokemon_response_with_first_edition_true()
+    {
+        var result = ClaudeResponseParser.Parse(
+            """{"game":"Pokémon","name":"Onix","set_name":"Neo Genesis","collector_number":"69/111","first_edition":true,"condition":"Near Mint"}""");
+
+        Assert.Equal(Game.Pokemon, result.Game);
+        Assert.True(result.IsFirstEdition);
+        Assert.False(result.IsReverseHolo);
+        Assert.Equal(Condition.NM, result.Condition);
+        Assert.Equal("69/111", result.CollectorNumber);
+    }
+
+    [Fact]
+    public void Missing_optional_set_fields_and_confidence_are_null_or_zero()
+    {
+        var result = ClaudeResponseParser.Parse("""{"game":"Magic","name":"Lightning Bolt","condition":"NM"}""");
+
+        Assert.Null(result.SetCode);
+        Assert.Null(result.SetName);
+        Assert.Null(result.CollectorNumber);
+        Assert.Null(result.ConditionReasoning);
+        Assert.Equal(0, result.Confidence);
+    }
+
+    [Fact]
     public void Accepts_camelCase_keys_and_string_values()
     {
         var result = ClaudeResponseParser.Parse(
