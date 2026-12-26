@@ -16,7 +16,10 @@ public static class Formatting
     /// <summary>Een prijs zonder valutateken voor een invoerveld, bv. "1,23".</summary>
     public static string PriceInput(decimal value) => value.ToString("0.00", Dutch);
 
-    /// <summary>Leest "1,50", "1.50", "€ 1,50" of "1" in. Negatief of meer dan 2 decimalen is ongeldig.</summary>
+    /// <summary>
+    /// Leest "1,50", "1.50", "€ 1,50" of "1" in, ongeacht de locale van de telefoon: komma en punt zijn allebei het
+    /// decimaalteken. Negatief, meer dan 2 decimalen of een duizendtalscheiding is ongeldig.
+    /// </summary>
     public static bool TryParsePrice(string? text, out decimal price)
     {
         price = 0;
@@ -42,6 +45,17 @@ public static class Formatting
         price = value;
         return true;
     }
+
+    /// <summary>Boven deze factor maal de trendprijs vraagt de app of de prijs echt klopt (bv. 150 i.p.v. 1,50).</summary>
+    public const decimal ImplausiblePriceFactor = 20m;
+
+    /// <summary>True als de prijs meer dan <see cref="ImplausiblePriceFactor"/>× de trend is (alleen als er een trend bekend is).</summary>
+    public static bool IsImplausiblePrice(decimal price, decimal? trend) =>
+        trend is > 0 && price > trend.Value * ImplausiblePriceFactor;
+
+    /// <summary>Leest een aantal van 1 tot en met 999 in (spaties mogen).</summary>
+    public static bool TryParseQuantity(string? text, out int quantity) =>
+        int.TryParse(text?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out quantity) && quantity is >= 1 and <= 999;
 
     public static string ConditionLabel(Condition condition) => condition switch
     {

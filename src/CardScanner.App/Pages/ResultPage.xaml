@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:vm="clr-namespace:CardScanner.App.ViewModels"
+    xmlns:maui="clr-namespace:CardScanner.App.Maui"
     x:DataType="vm:CardEditViewModel"
     x:Name="Root"
     Title="Resultaat">
@@ -119,7 +120,8 @@
                     <Label Style="{StaticResource SectionLabel}" Text="Aantal" />
                     <Label Grid.Column="1" Style="{StaticResource SectionLabel}" Text="Prijs (€)" />
                     <Entry Grid.Row="1" Keyboard="Numeric" Text="{Binding QuantityText}" AutomationId="QuantityEntry" />
-                    <Entry Grid.Row="1" Grid.Column="1" Keyboard="Numeric" Text="{Binding PriceText}" AutomationId="PriceEntry" />
+                    <!-- Komma en punt allebei toegestaan, ongeacht de taal van de telefoon. -->
+                    <maui:DecimalEntry Grid.Row="1" Grid.Column="1" Placeholder="bijv. 1,50" Text="{Binding PriceText}" AutomationId="PriceEntry" />
                 </Grid>
                 <Label Style="{StaticResource SectionLabel}" Text="Opmerking" />
                 <Editor Placeholder="Bijv. kleine kras op de achterkant" AutoSize="TextChanges" Text="{Binding Comment}" />

@@ -84,5 +84,8 @@ public sealed class QueueRow(QueueItemDto item, string? photoUrl)
     public string? Thumbnail => string.IsNullOrWhiteSpace(Item.ImageUrl) ? photoUrl : Item.ImageUrl;
 }
 
-/// <summary>Messenger-bericht: er is een gescande kaart in de wachtrij gezet; het Scan-scherm mag leeg.</summary>
-public sealed record ScannedCardQueuedMessage;
+/// <summary>
+/// Messenger-bericht: de gescande kaart met deze <paramref name="ScanId"/> staat in de wachtrij. Het Scan-scherm mag leeg
+/// (als het die scan was) en de scanwachtrij op het toestel haalt de bijbehorende foto weg.
+/// </summary>
+public sealed record ScannedCardQueuedMessage(Guid? ScanId);

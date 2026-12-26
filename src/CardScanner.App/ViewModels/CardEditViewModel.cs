@@ -161,8 +161,12 @@ public sealed partial class CardEditViewModel : ObservableObject
     /// <summary>Er staat een herkende kaart klaar die nog niet in de wachtrij is gezet.</summary>
     public bool HasUnsavedScan => HasCard && !IsExistingItem;
 
+    /// <summary>De scan die nu open staat (null als er niets of een wachtrij-item open staat).</summary>
+    public Guid? CurrentScanId => HasCard && !IsExistingItem ? _scanId : null;
+
     /// <summary>Een nieuwe scan laden (vanaf het Scan-scherm).</summary>
-    public void LoadScan(ScanResult result, string? localPhotoPath)
+    /// <param name="quantity">Het aantal dat al bij de foto is opgegeven (scanwachtrij), anders 1.</param>
+    public void LoadScan(ScanResult result, string? localPhotoPath, int quantity = 1)
     {
         var recognition = result.Recognition;
         var card = result.SelectedCandidate ?? result.Candidates.FirstOrDefault();
@@ -194,7 +198,7 @@ public sealed partial class CardEditViewModel : ObservableObject
             IsFoil = recognition?.IsFoil ?? false;
             IsFirstEdition = recognition?.IsFirstEdition ?? false;
             IsReverseHolo = recognition?.IsReverseHolo ?? false;
-            QuantityText = "1";
+            QuantityText = Math.Clamp(quantity, 1, 999).ToString(Formatting.Dutch);
             Comment = null;
             SearchText = null;
             SetPrices(result.Prices);
@@ -547,6 +551,15 @@ public sealed partial class CardEditViewModel : ObservableObject
             return;
         }
 
+        // Een tikfout als 150 i.p.v. 1,50 niet ongemerkt in de wachtrij zetten.
+        if (Formatting.IsImplausiblePrice(request.Price, request.TrendSnapshot)
+            && !await _dialogs.ConfirmAsync("Onwaarschijnlijke prijs",
+                $"{Formatting.Money(request.Price)} is meer dan {Formatting.ImplausiblePriceFactor:0}× de trendprijs ({Formatting.Money(request.TrendSnapshot)}). Klopt de prijs?",
+                "Toch opslaan", "Aanpassen"))
+        {
+            return;
+        }
+
         IsSaving = true;
         try
         {
@@ -561,7 +574,7 @@ public sealed partial class CardEditViewModel : ObservableObject
             {
                 var result = await _api.AddToQueueAsync(request);
                 Clear();
-                _messenger.Send(new ScannedCardQueuedMessage());
+                _messenger.Send(new ScannedCardQueuedMessage(request.ScanId));
                 await _dialogs.ToastAsync(result.Merged
                     ? $"Bestaand item opgehoogd naar {result.Item.Quantity} stuks"
                     : $"{result.Item.Name} staat in de wachtrij");
@@ -625,7 +638,7 @@ public sealed partial class CardEditViewModel : ObservableObject
         {
             error = "Deze kaart heeft geen Cardmarket-product. Kies een kandidaat of zoek de kaart op naam.";
         }
-        else if (!int.TryParse(QuantityText?.Trim(), out quantity) || quantity < 1 || quantity > 999)
+        else if (!Formatting.TryParseQuantity(QuantityText, out quantity))
         {
             error = "Vul een aantal in van 1 tot en met 999.";
         }

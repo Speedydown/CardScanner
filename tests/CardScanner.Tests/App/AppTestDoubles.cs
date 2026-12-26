@@ -20,6 +20,8 @@ public sealed class FakeDialogs : IDialogService
 
     public bool ConfirmAnswer { get; set; } = true;
     public Queue<string?> ChooseAnswers { get; } = new();
+    public Queue<string?> PromptAnswers { get; } = new();
+    public List<(string Title, string Message)> Prompts { get; } = [];
 
     public Task AlertAsync(string title, string message)
     {
@@ -37,6 +39,12 @@ public sealed class FakeDialogs : IDialogService
     {
         Choices.Add((title, options));
         return Task.FromResult(ChooseAnswers.Count > 0 ? ChooseAnswers.Dequeue() : null);
+    }
+
+    public Task<string?> PromptNumberAsync(string title, string message, string initialValue, string accept = "OK", string cancel = "Annuleren")
+    {
+        Prompts.Add((title, message));
+        return Task.FromResult(PromptAnswers.Count > 0 ? PromptAnswers.Dequeue() : null);
     }
 
     public Task ToastAsync(string message)
@@ -65,6 +73,9 @@ public sealed class FakePhotos : IPhotoService
     public List<string> Calls { get; } = [];
     public Exception? Throw { get; set; }
 
+    /// <summary>Hoeveel foto's er nog komen; daarna "annuleert" de gebruiker (null). Null: altijd een foto.</summary>
+    public int? PhotosLeft { get; set; }
+
     public Task<PhotoFile?> CaptureAsync() => Result("camera");
 
     public Task<PhotoFile?> PickAsync() => Result("galerij");
@@ -72,6 +83,16 @@ public sealed class FakePhotos : IPhotoService
     private Task<PhotoFile?> Result(string source)
     {
         Calls.Add(source);
+        if (PhotosLeft is { } left)
+        {
+            if (left <= 0)
+            {
+                return Task.FromResult<PhotoFile?>(null);
+            }
+
+            PhotosLeft = left - 1;
+        }
+
         return Throw is { } ex ? Task.FromException<PhotoFile?>(ex) : Task.FromResult<PhotoFile?>(new PhotoFile($"/cache/{source}.jpg", Jpeg));
     }
 }
@@ -87,16 +108,78 @@ public sealed class AppHarness : IDisposable
     public IMessenger Messenger { get; } = new StrongReferenceMessenger();
     public CardScannerApiClient Api { get; }
     public CardEditViewModel Editor { get; }
+    public ScanQueue ScanQueue { get; }
 
     public AppHarness()
     {
         Api = new CardScannerApiClient(Factory.CreateClient(), Settings);
         Editor = new CardEditViewModel(Api, Dialogs, Navigation, Messenger);
+        ScanQueue = new ScanQueue(Api, Messenger);
     }
 
-    public ScanViewModel CreateScan() => new(Api, Photos, Dialogs, Navigation, Editor, Messenger);
+    public ScanViewModel CreateScan() => new(Api, Photos, Dialogs, Navigation, Editor, ScanQueue, Messenger);
 
     public QueueViewModel CreateQueue() => new(Api, Dialogs, Navigation, Editor);
 
     public void Dispose() => Factory.Dispose();
+}
+
+/// <summary>
+/// Eén thread met een eigen SynchronizationContext, zoals de UI-thread van de app: awaits keren terug op die thread,
+/// zodat de achtergrondverwerking van de scanwachtrij en de test niet tegelijk aan dezelfde collectie zitten.
+/// </summary>
+public static class UiThread
+{
+    public static void Run(Func<Task> test)
+    {
+        var context = new SingleThreadContext();
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(context);
+        try
+        {
+            var task = test();
+            task.ContinueWith(_ => context.Complete(), TaskScheduler.Default);
+            context.RunUntilComplete();
+            task.GetAwaiter().GetResult();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    private sealed class SingleThreadContext : SynchronizationContext
+    {
+        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback, object?)> _queue = new();
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            if (!_queue.IsAddingCompleted)
+            {
+                try
+                {
+                    _queue.Add((d, state));
+                    return;
+                }
+                catch (InvalidOperationException)
+                {
+                    // net klaar: val terug op de threadpool
+                }
+            }
+
+            ThreadPool.QueueUserWorkItem(_ => d(state));
+        }
+
+        public override void Send(SendOrPostCallback d, object? state) => throw new NotSupportedException();
+
+        public void Complete() => _queue.CompleteAdding();
+
+        public void RunUntilComplete()
+        {
+            foreach (var (callback, state) in _queue.GetConsumingEnumerable())
+            {
+                callback(state);
+            }
+        }
+    }
 }

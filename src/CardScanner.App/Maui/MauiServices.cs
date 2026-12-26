@@ -31,6 +31,10 @@ public sealed class ShellDialogService : IDialogService
         return choice is null || choice == cancel || !options.Contains(choice) ? null : choice;
     }
 
+    public Task<string?> PromptNumberAsync(string title, string message, string initialValue, string accept = "OK", string cancel = "Annuleren") =>
+        MainThread.InvokeOnMainThreadAsync(() =>
+            Page.DisplayPromptAsync(title, message, accept, cancel, maxLength: 3, keyboard: Keyboard.Numeric, initialValue: initialValue));
+
     public Task ToastAsync(string message) => MainThread.InvokeOnMainThreadAsync(() =>
     {
 #if ANDROID

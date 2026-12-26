@@ -17,6 +17,56 @@ public sealed class AppFormattingTests
     }
 
     [Theory]
+    [InlineData("1,25", "1.25")]
+    [InlineData("1.25", "1.25")]
+    [InlineData("0,02", "0.02")]
+    [InlineData("12", "12")]
+    public void Price_input_accepts_comma_and_dot_regardless_of_locale(string text, string expected)
+    {
+        var previous = System.Globalization.CultureInfo.CurrentCulture;
+        foreach (var culture in new[] { "nl-NL", "en-US", "de-DE" })
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+            try
+            {
+                Assert.True(Formatting.TryParsePrice(text, out var price), culture);
+                Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), price);
+            }
+            finally
+            {
+                System.Globalization.CultureInfo.CurrentCulture = previous;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(26.81, 1.34, true)]   // meer dan 20× de trend
+    [InlineData(26.80, 1.34, false)]  // precies 20×
+    [InlineData(150, 1.50, true)]     // 150 getypt i.p.v. 1,50
+    [InlineData(150, null, false)]    // geen trend: niets te vergelijken
+    [InlineData(5, 0.0, false)]
+    public void Implausible_price_is_more_than_20_times_the_trend(double price, double? trend, bool expected) =>
+        Assert.Equal(expected, Formatting.IsImplausiblePrice((decimal)price, (decimal?)trend));
+
+    [Theory]
+    [InlineData("1", 1)]
+    [InlineData(" 12 ", 12)]
+    [InlineData("999", 999)]
+    public void Quantities_from_1_to_999_are_valid(string text, int expected)
+    {
+        Assert.True(Formatting.TryParseQuantity(text, out var quantity));
+        Assert.Equal(expected, quantity);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0")]
+    [InlineData("1000")]
+    [InlineData("-1")]
+    [InlineData("1,5")]
+    [InlineData("twee")]
+    public void Invalid_quantities_are_rejected(string text) => Assert.False(Formatting.TryParseQuantity(text, out _));
+    [Theory]
     [InlineData("")]
     [InlineData("abc")]
     [InlineData("-1")]

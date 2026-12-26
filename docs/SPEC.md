@@ -5,6 +5,7 @@ Persoonlijke tool om Magic: The Gathering-kaarten te scannen, te waarderen en kl
 ## Flow
 
 1. **Scannen (Android-app).** Maak een foto van de voorkant van de kaart. Een foto van de achterkant is optioneel en helpt bij het bepalen van de conditie (randen en hoeken).
+   - **Snel scannen (scanwachtrij op het toestel):** foto, aantal, foto, aantal, ... tot je de camera annuleert. Elke foto gaat meteen in een wachtrij op het toestel en wordt op de achtergrond één voor één herkend; je hoeft niet op Claude te wachten. Daarna bekijk je de resultaten ("Resultaten bekijken"), met het opgegeven aantal al ingevuld, en zet je ze één voor één in de wachtrij op de server. Een mislukte herkenning blijft staan en kun je opnieuw proberen. De server krijgt nooit twee herkenningen tegelijk, ook niet met een losse scan ernaast. De scanwachtrij staat alleen in het geheugen van de app.
 2. **Herkennen (server).** De app stuurt de foto('s) naar `CardScanner.Server` op `\\server`. Die laat Claude (Claude Code CLI met het abonnement, of de Anthropic API; vision) bepalen:
    - welke kaart het is: naam, set (code en naam), collector number, taal en of het een foil is;
    - in welke conditie de kaart is, volgens de Cardmarket-schaal MT / NM / EX / GD / LP / PL / PO, met een korte onderbouwing;
@@ -17,7 +18,7 @@ Persoonlijke tool om Magic: The Gathering-kaarten te scannen, te waarderen en kl
 4. **Controleren (app).** De gebruiker ziet de herkende kaart met de Scryfall-afbeelding, de conditie die Claude voorstelt met de onderbouwing, en de prijzen (trend, low, avg30) met de voorgestelde prijs. De gebruiker kan aanpassen:
    - de kaart of printing (kiezen uit de kandidaten of zoeken op naam);
    - conditie, taal en foil;
-   - aantal en prijs;
+   - aantal en prijs. De prijs mag met komma of punt (1,25 en 1.25 zijn hetzelfde), ongeacht de taal van de telefoon; hooguit 2 decimalen en geen duizendtalscheiding. Is de prijs meer dan 20× de trend, dan vraagt de app eerst of hij klopt;
    - een opmerking.
 5. **In de wachtrij zetten.** Opslaan zet het item in de queue op de server (MySQL) met status `Queued`.
 6. **Overzicht (app).** Een simpele lijst van de queue: thumbnail, naam, set, conditie, aantal, prijs en status. De lijst is filterbaar op status, met bovenaan het totaal aantal en de totale waarde. Een item kun je openen, aanpassen en verwijderen zolang het `Queued` is.

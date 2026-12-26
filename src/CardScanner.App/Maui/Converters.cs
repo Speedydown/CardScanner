@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace CardScanner.App.Maui;
 
-/// <summary>True als de waarde niet null en (bij tekst) niet leeg is; met parameter "invert" andersom.</summary>
+/// <summary>True als de waarde niet null, (bij tekst) niet leeg en (bij een getal) niet 0 is; met parameter "invert" andersom.</summary>
 public sealed class HasValueConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
@@ -12,6 +12,7 @@ public sealed class HasValueConverter : IValueConverter
             null => false,
             string s => !string.IsNullOrWhiteSpace(s),
             bool b => b,
+            int i => i != 0,
             _ => true,
         };
         return parameter as string == "invert" ? !hasValue : hasValue;

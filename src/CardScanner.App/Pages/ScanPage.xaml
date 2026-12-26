@@ -9,14 +9,72 @@
 
     <ScrollView>
         <VerticalStackLayout Padding="16" Spacing="12">
-            <Label Style="{StaticResource Header}" Text="Kaart scannen" />
-            <Label Style="{StaticResource Hint}"
-                   Text="Eén kaart per keer. Fotografeer de kaart recht van boven, goed belicht en zonder schittering." />
+            <Label Style="{StaticResource Header}" Text="Kaarten scannen" />
 
             <Picker Title="Spel"
                     ItemsSource="{Binding GameOptions}"
-                    SelectedItem="{Binding SelectedGame}"
-                    IsEnabled="{Binding IsNotBusy}" />
+                    SelectedItem="{Binding SelectedGame}" />
+
+            <!-- Snel scannen: foto, aantal, foto, aantal; Claude herkent op de achtergrond. -->
+            <Label Style="{StaticResource Hint}"
+                   Text="Maak foto's achter elkaar en geef per foto het aantal op. Claude herkent ze op de achtergrond, dus je hoeft niet te wachten. Bekijk daarna de resultaten en zet ze in de wachtrij. Stoppen: annuleer de camera." />
+            <Button Text="Foto's maken"
+                    AutomationId="QuickScanButton"
+                    FontAttributes="Bold"
+                    Command="{Binding QuickScanCommand}" />
+
+            <VerticalStackLayout Spacing="8" IsVisible="{Binding Queue.HasJobs}">
+                <Label FontAttributes="Bold" Text="{Binding Queue.SummaryText}" AutomationId="ScanQueueSummary" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                    <Button Text="{Binding Queue.DoneCount, StringFormat='Resultaten bekijken ({0})'}"
+                            AutomationId="ReviewNextButton"
+                            IsEnabled="{Binding Queue.DoneCount, Converter={StaticResource HasValue}}"
+                            Command="{Binding ReviewNextCommand}" />
+                    <Button Grid.Column="1"
+                            Text="{Binding Queue.FailedCount, StringFormat='Mislukte opnieuw ({0})'}"
+                            Style="{StaticResource Secondary}"
+                            IsEnabled="{Binding Queue.FailedCount, Converter={StaticResource HasValue}}"
+                            Command="{Binding RetryFailedCommand}" />
+                </Grid>
+
+                <VerticalStackLayout BindableLayout.ItemsSource="{Binding Queue.Jobs}" Spacing="4">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ScanJob">
+                            <Border Padding="6" StrokeThickness="1">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer
+                                        Command="{Binding OpenJobCommand, Source={RelativeSource AncestorType={x:Type vm:ScanViewModel}}, x:DataType=vm:ScanViewModel}"
+                                        CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
+                                <Grid ColumnDefinitions="48,*,Auto,Auto" ColumnSpacing="8">
+                                    <Image Source="{Binding Thumbnail}" HeightRequest="66" Aspect="AspectFit" />
+                                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
+                                        <Label FontAttributes="Bold" Text="{Binding Title}" />
+                                        <Label Style="{StaticResource Hint}" Text="{Binding Subtitle}"
+                                               IsVisible="{Binding Subtitle, Converter={StaticResource HasValue}}" />
+                                        <HorizontalStackLayout Spacing="6">
+                                            <ActivityIndicator IsRunning="{Binding IsRecognizing}" IsVisible="{Binding IsRecognizing}"
+                                                               HeightRequest="16" WidthRequest="16" />
+                                            <Label FontSize="12" Text="{Binding StatusText}" LineBreakMode="WordWrap" />
+                                        </HorizontalStackLayout>
+                                    </VerticalStackLayout>
+                                    <Label Grid.Column="2" VerticalOptions="Center" FontAttributes="Bold" Text="{Binding QuantityText}" />
+                                    <Button Grid.Column="3" Text="✕" Padding="0" WidthRequest="40" HeightRequest="40"
+                                            VerticalOptions="Center" Style="{StaticResource Secondary}"
+                                            Command="{Binding RemoveJobCommand, Source={RelativeSource AncestorType={x:Type vm:ScanViewModel}}, x:DataType=vm:ScanViewModel}"
+                                            CommandParameter="{Binding .}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+
+            <!-- Eén kaart, met optionele achterkant, direct herkennen. -->
+            <BoxView HeightRequest="1" Margin="0,8" Color="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}" />
+            <Label Style="{StaticResource SectionLabel}" Text="Eén kaart met achterkant" />
+            <Label Style="{StaticResource Hint}"
+                   Text="Fotografeer de kaart recht van boven, goed belicht en zonder schittering, en wacht op het resultaat." />
 
             <Grid ColumnDefinitions="*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
                 <Button Grid.Column="0"

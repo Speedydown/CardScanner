@@ -20,6 +20,11 @@ public static class MauiProgram
 				fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
 			});
 
+#if ANDROID
+		// Prijsvelden: komma en punt allebei toestaan, ongeacht de locale.
+		DecimalEntryMapping.Register();
+#endif
+
 		var services = builder.Services;
 		services.AddSingleton<IAppSettings, PreferencesAppSettings>();
 		services.AddSingleton<IDialogService, ShellDialogService>();
@@ -31,6 +36,7 @@ public static class MauiProgram
 		services.AddSingleton<ICardScannerApi, CardScannerApiClient>();
 
 		// Eén exemplaar per tab; het Resultaat-scherm wordt gedeeld door Scan en Wachtrij.
+		services.AddSingleton<ScanQueue>(); // scanwachtrij op het toestel, herkent op de achtergrond
 		services.AddSingleton<ScanViewModel>();
 		services.AddSingleton<CardEditViewModel>();
 		services.AddSingleton<QueueViewModel>();

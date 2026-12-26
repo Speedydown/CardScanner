@@ -10,6 +10,9 @@ public interface IDialogService
     /// <summary>Geeft de gekozen knop, of null bij annuleren.</summary>
     Task<string?> ChooseAsync(string title, IReadOnlyList<string> options, string cancel = "Annuleren");
 
+    /// <summary>Vraagt om een getal (numeriek toetsenbord); null bij annuleren.</summary>
+    Task<string?> PromptNumberAsync(string title, string message, string initialValue, string accept = "OK", string cancel = "Annuleren");
+
     /// <summary>Een korte melding onderaan het scherm.</summary>
     Task ToastAsync(string message);
 }

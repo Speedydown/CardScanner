@@ -6,7 +6,10 @@ using CommunityToolkit.Mvvm.Messaging;
 
 namespace CardScanner.App.ViewModels;
 
-/// <summary>Tab Scan: foto voorkant (verplicht) en achterkant (optioneel) maken of kiezen, en laten herkennen.</summary>
+/// <summary>
+/// Tab Scan. Snel scannen: foto, aantal, foto, aantal, ... de foto's gaan in de <see cref="ScanQueue"/> en worden op de
+/// achtergrond herkend; de resultaten bekijk je later. Daarnaast één kaart met voorkant en optionele achterkant direct laten herkennen.
+/// </summary>
 public sealed partial class ScanViewModel : ObservableObject, IRecipient<ScannedCardQueuedMessage>
 {
     public const string Camera = "Camera";
@@ -17,16 +20,18 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
     private readonly IDialogService _dialogs;
     private readonly INavigationService _navigation;
     private readonly CardEditViewModel _editor;
+    private Guid? _lastScanId;
 
     public ScanViewModel(
         ICardScannerApi api, IPhotoService photos, IDialogService dialogs, INavigationService navigation,
-        CardEditViewModel editor, IMessenger messenger)
+        CardEditViewModel editor, ScanQueue queue, IMessenger messenger)
     {
         _api = api;
         _photos = photos;
         _dialogs = dialogs;
         _navigation = navigation;
         _editor = editor;
+        Queue = queue;
         SelectedGame = GameOptions[0];
         messenger.Register(this);
     }
@@ -58,6 +63,9 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
     [ObservableProperty]
     public partial string? ErrorMessage { get; set; }
 
+    /// <summary>De scanwachtrij op het toestel.</summary>
+    public ScanQueue Queue { get; }
+
     public bool HasFront => Front is not null;
     public bool HasBack => Back is not null;
     public bool IsNotBusy => !IsBusy;
@@ -80,7 +88,15 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
         SelectedGame = GameOptions[0];
     }
 
-    public void Receive(ScannedCardQueuedMessage message) => Reset();
+    /// <summary>Alleen leegmaken als de opgeslagen kaart van dit scherm kwam (niet bij een kaart uit de scanwachtrij).</summary>
+    public void Receive(ScannedCardQueuedMessage message)
+    {
+        if (_lastScanId is not null && message.ScanId == _lastScanId)
+        {
+            _lastScanId = null;
+            Reset();
+        }
+    }
 
     [RelayCommand(CanExecute = nameof(IsNotBusy))]
     private async Task PickFrontAsync()
@@ -123,11 +139,22 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
             return;
         }
 
+        // Een geopend resultaat uit de scanwachtrij (met misschien aangepaste prijs of aantal) ook niet ongemerkt vervangen.
+        if (!_editor.IsExistingItem && _editor.HasUnsavedScan && _editor.CurrentScanId != _lastScanId
+            && !await _dialogs.ConfirmAsync("Resultaat open",
+                "Op het tabblad Resultaat staat een kaart uit de scanwachtrij open. Niet-opgeslagen wijzigingen gaan verloren (de foto blijft in de scanwachtrij). Doorgaan met herkennen?",
+                "Doorgaan"))
+        {
+            return;
+        }
+
         IsBusy = true;
         ErrorMessage = null;
         try
         {
-            var result = await _api.ScanAsync(front.Jpeg, Back?.Jpeg, SelectedGame?.Value);
+            // Via de scanwachtrij, zodat de server nooit twee Claude-herkenningen tegelijk draait.
+            var result = await Queue.ScanNowAsync(front.Jpeg, Back?.Jpeg, SelectedGame?.Value);
+            _lastScanId = result.ScanId;
             _editor.LoadScan(result, front.LocalPath);
             await _navigation.GoToAsync(AppTab.Result);
         }
@@ -142,19 +169,156 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
         }
     }
 
-    /// <summary>Vraagt camera of galerij en geeft de verkleinde foto (null bij annuleren of een fout).</summary>
-    private async Task<PhotoFile?> GetPhotoAsync(string title)
+    // ---- Snel scannen (scanwachtrij op het toestel) ----
+
+    public const string RemoveJobAction = "Weghalen";
+
+    /// <summary>
+    /// Foto, aantal, foto, aantal, ... tot je de camera (of galerij) annuleert. Elke foto gaat meteen de scanwachtrij in;
+    /// je hoeft niet op Claude te wachten.
+    /// </summary>
+    [RelayCommand]
+    private async Task QuickScanAsync()
     {
-        var source = Gallery;
-        if (_photos.IsCameraAvailable)
+        if (await ChooseSourceAsync("Snel scannen") is not { } source)
         {
-            source = await _dialogs.ChooseAsync(title, [Camera, Gallery]);
-            if (source is null)
+            return;
+        }
+
+        while (await FetchPhotoAsync(source) is { } photo)
+        {
+            if (await AskQuantityAsync(Queue.NextNumber) is not { } quantity)
+            {
+                await _dialogs.ToastAsync("Laatste foto niet toegevoegd");
+                break;
+            }
+
+            Queue.Add(photo, quantity, SelectedGame?.Value);
+        }
+    }
+
+    /// <summary>Vraagt het aantal (standaard 1) tot het geldig is; null bij annuleren.</summary>
+    private async Task<int?> AskQuantityAsync(int number)
+    {
+        var message = "Hoeveel exemplaren van deze kaart?";
+        while (true)
+        {
+            var answer = await _dialogs.PromptNumberAsync($"Foto {number}: aantal", message, "1", "Toevoegen");
+            if (answer is null)
             {
                 return null;
             }
+
+            if (Formatting.TryParseQuantity(answer, out var quantity))
+            {
+                return quantity;
+            }
+
+            message = "Vul een aantal in van 1 tot en met 999.";
+        }
+    }
+
+    /// <summary>
+    /// Tik op een foto in de scanwachtrij: een herkende kaart openen op het tabblad Resultaat, een mislukte opnieuw
+    /// proberen, en een foto die nog wacht weghalen.
+    /// </summary>
+    [RelayCommand]
+    private async Task OpenJobAsync(ScanJob? job)
+    {
+        switch (job?.Status)
+        {
+            case ScanJobStatus.Done:
+                await ReviewAsync(job);
+                break;
+            case ScanJobStatus.Failed:
+                Queue.Retry(job);
+                break;
+            case ScanJobStatus.Waiting or ScanJobStatus.Recognizing:
+                if (await _dialogs.ChooseAsync($"Foto {job.Number}: {job.StatusText}", [RemoveJobAction]) == RemoveJobAction)
+                {
+                    Queue.Remove(job);
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>Het eerstvolgende herkende resultaat bekijken.</summary>
+    [RelayCommand]
+    private async Task ReviewNextAsync()
+    {
+        if (Queue.NextDone is { } job)
+        {
+            await ReviewAsync(job);
+        }
+    }
+
+    [RelayCommand]
+    private void RetryFailed() => Queue.RetryFailed();
+
+    [RelayCommand]
+    private async Task RemoveJobAsync(ScanJob? job)
+    {
+        if (job is null)
+        {
+            return;
         }
 
+        if (job.Status == ScanJobStatus.Done
+            && !await _dialogs.ConfirmAsync("Weghalen", $"{job.Title} weghalen zonder in de wachtrij te zetten?", RemoveJobAction))
+        {
+            return;
+        }
+
+        Queue.Remove(job);
+        if (_editor.CurrentScanId is { } open && open == job.Result?.ScanId)
+        {
+            _editor.Clear();
+        }
+    }
+
+    private async Task ReviewAsync(ScanJob job)
+    {
+        if (job.Result is not { } result)
+        {
+            return;
+        }
+
+        if (_editor.CurrentScanId != result.ScanId && (_editor.IsExistingItem || _editor.HasUnsavedScan)
+            && !await _dialogs.ConfirmAsync("Resultaat open",
+                "Op het tabblad Resultaat staat nog een kaart open. Niet-opgeslagen wijzigingen gaan verloren. Doorgaan?",
+                "Doorgaan"))
+        {
+            return;
+        }
+
+        if (_editor.CurrentScanId != result.ScanId)
+        {
+            // Vervangt dit een losse scan van dit scherm, dan horen die foto's er ook niet meer te staan.
+            var replacesSingleScan = _lastScanId is not null && _editor.CurrentScanId == _lastScanId;
+            _editor.LoadScan(result, job.Photo.LocalPath, job.Quantity);
+            if (replacesSingleScan)
+            {
+                _lastScanId = null;
+                Reset();
+            }
+        }
+
+        await _navigation.GoToAsync(AppTab.Result);
+    }
+
+    // ---- Foto's ----
+
+    /// <summary>Vraagt camera of galerij en geeft de verkleinde foto (null bij annuleren of een fout).</summary>
+    private async Task<PhotoFile?> GetPhotoAsync(string title) =>
+        await ChooseSourceAsync(title) is { } source ? await FetchPhotoAsync(source) : null;
+
+    /// <summary>Camera of galerij; zonder camera meteen de galerij. Null bij annuleren.</summary>
+    private async Task<string?> ChooseSourceAsync(string title) =>
+        _photos.IsCameraAvailable ? await _dialogs.ChooseAsync(title, [Camera, Gallery]) : Gallery;
+
+    private async Task<PhotoFile?> FetchPhotoAsync(string source)
+    {
         try
         {
             return source == Camera ? await _photos.CaptureAsync() : await _photos.PickAsync();
