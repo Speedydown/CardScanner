@@ -165,7 +165,7 @@ public sealed partial class CardEditViewModel : ObservableObject
     public Guid? CurrentScanId => HasCard && !IsExistingItem ? _scanId : null;
 
     /// <summary>Een nieuwe scan laden (vanaf het Scan-scherm).</summary>
-    /// <param name="quantity">Het aantal dat al bij de foto is opgegeven (scanwachtrij), anders 1.</param>
+    /// <param name="quantity">Het aantal dat al bij de foto is opgegeven (scanwachtrij of het Aantal-veld), anders 1.</param>
     public void LoadScan(ScanResult result, string? localPhotoPath, int quantity = 1)
     {
         var recognition = result.Recognition;

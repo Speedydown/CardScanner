@@ -22,10 +22,12 @@ public enum ScanJobStatus
 }
 
 /// <summary>Eén foto in de scanwachtrij op het toestel, met het aantal dat de gebruiker erbij opgaf.</summary>
-public sealed partial class ScanJob(int number, PhotoFile photo, int quantity, Game? gameHint) : ObservableObject
+/// <remarks>De achterkant is optioneel (vanuit "In scanlijst" op het Scan-scherm) en helpt Claude bij de conditie.</remarks>
+public sealed partial class ScanJob(int number, PhotoFile photo, int quantity, Game? gameHint, PhotoFile? back = null) : ObservableObject
 {
     public int Number { get; } = number;
     public PhotoFile Photo { get; } = photo;
+    public PhotoFile? Back { get; } = back;
     public int Quantity { get; } = quantity;
     public Game? GameHint { get; } = gameHint;
 
@@ -121,9 +123,12 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
     /// <summary>Het nummer dat de volgende foto krijgt.</summary>
     public int NextNumber => _lastNumber + 1;
 
-    public ScanJob Add(PhotoFile photo, int quantity, Game? gameHint)
+    public ScanJob Add(PhotoFile photo, int quantity, Game? gameHint) => Add(photo, null, quantity, gameHint);
+
+    /// <summary>Voorkant met optionele achterkant in de scanwachtrij; de herkenning start op de achtergrond.</summary>
+    public ScanJob Add(PhotoFile front, PhotoFile? back, int quantity, Game? gameHint)
     {
-        var job = new ScanJob(++_lastNumber, photo, quantity, gameHint);
+        var job = new ScanJob(++_lastNumber, front, quantity, gameHint, back);
         Jobs.Add(job);
         Changed();
         EnsureProcessing();
@@ -216,7 +221,7 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
                 Changed();
                 try
                 {
-                    job.Result = await ScanNowAsync(job.Photo.Jpeg, null, job.GameHint);
+                    job.Result = await ScanNowAsync(job.Photo.Jpeg, job.Back?.Jpeg, job.GameHint);
                     job.Status = ScanJobStatus.Done;
                 }
                 catch (Exception ex) // de achtergrondlus mag nooit stoppen door één foto

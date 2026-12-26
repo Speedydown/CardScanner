@@ -468,6 +468,107 @@ public sealed class AppViewModelTests : IDisposable
 
         Assert.True(scan.HasFront);
     }
+
+    // ---- Scanlijst: één kaart met achterkant en aantal (Aantal-veld) in de scanwachtrij ----
+
+    private async Task AddPhotoToBatchAsync(ScanViewModel scan, string quantity, bool withBack = false)
+    {
+        _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.Camera);
+        await scan.PickFrontCommand.ExecuteAsync(null);
+        if (withBack)
+        {
+            _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.Gallery);
+            await scan.PickBackCommand.ExecuteAsync(null);
+        }
+
+        scan.QuantityText = quantity;
+        await scan.AddToBatchCommand.ExecuteAsync(null);
+    }
+
+    [Fact]
+    public void Add_to_scan_list_takes_photo_and_quantity_without_waiting_and_recognizes_in_the_background() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var scan = _app.CreateScan();
+        Assert.False(scan.AddToBatchCommand.CanExecute(null));
+        Assert.False(scan.Queue.HasJobs);
+        var callsBefore = _app.Factory.Recognizer.Calls;
+
+        await AddPhotoToBatchAsync(scan, "3", withBack: true);
+        // Meteen klaar voor de volgende kaart: geen foto's meer, aantal terug op 1, niet naar Resultaat.
+        Assert.False(scan.HasFront);
+        Assert.False(scan.HasBack);
+        Assert.Equal("1", scan.QuantityText);
+        await AddPhotoToBatchAsync(scan, "1");
+        Assert.Empty(_app.Navigation.Visited);
+
+        await scan.Queue.Idle;
+
+        var jobs = scan.Queue.Jobs;
+        Assert.Equal(2, jobs.Count);
+        Assert.All(jobs, j => Assert.Equal(ScanJobStatus.Done, j.Status));
+        Assert.Equal(callsBefore + 2, _app.Factory.Recognizer.Calls);
+        Assert.Equal("2 klaar om te bekijken", scan.Queue.SummaryText);
+        var first = jobs[0];
+        Assert.Equal("/cache/galerij.jpg", first.Back?.LocalPath); // achterkant gaat mee naar Claude
+        Assert.Null(jobs[1].Back);
+        Assert.Equal("Lightning Bolt", first.Title);
+        Assert.StartsWith("Magic 2010 (M10) #146", first.Subtitle);
+        Assert.Equal("3×", first.QuantityText);
+        Assert.Equal("Klaar: tik om te bekijken", first.StatusText);
+
+        // Later bekijken: het resultaat opent met het aantal van de foto.
+        await scan.OpenJobCommand.ExecuteAsync(first);
+        Assert.Equal([AppTab.Result], _app.Navigation.Visited);
+        Assert.Equal("Lightning Bolt", _app.Editor.Name);
+        Assert.Equal("3", _app.Editor.QuantityText);
+        Assert.Equal("/cache/camera.jpg", _app.Editor.OwnPhoto);
+
+        // Een half gemaakte volgende scan blijft staan als een kaart uit de scanwachtrij in de wachtrij gaat.
+        _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.Gallery);
+        await scan.PickFrontCommand.ExecuteAsync(null);
+        scan.QuantityText = "4";
+        await _app.Editor.SaveCommand.ExecuteAsync(null);
+
+        Assert.DoesNotContain(first, scan.Queue.Jobs);
+        Assert.Single(scan.Queue.Jobs);
+        Assert.True(scan.HasFront);
+        Assert.Equal("4", scan.QuantityText);
+        Assert.Equal("1 klaar om te bekijken", scan.Queue.SummaryText);
+        Assert.Equal(3, Assert.Single((await _app.Api.GetQueueAsync(null)).Items).Quantity);
+    });
+
+    [Fact]
+    public void Add_to_scan_list_rejects_an_invalid_quantity_and_keeps_the_photo() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var scan = _app.CreateScan();
+
+        await AddPhotoToBatchAsync(scan, "0");
+
+        Assert.Empty(scan.Queue.Jobs);
+        Assert.True(scan.HasFront);
+        Assert.Equal("Vul een aantal in van 1 tot en met 999.", _app.Dialogs.Alerts.Single().Message);
+    });
+
+    [Fact]
+    public async Task Direct_recognize_uses_the_quantity_and_resets_it_after_saving()
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var scan = _app.CreateScan();
+        _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.Gallery);
+        await scan.PickFrontCommand.ExecuteAsync(null);
+        scan.QuantityText = "4";
+
+        await scan.RecognizeCommand.ExecuteAsync(null);
+        Assert.Equal("4", _app.Editor.QuantityText);
+        await _app.Editor.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal(4, Assert.Single((await _app.Api.GetQueueAsync(null)).Items).Quantity);
+        Assert.False(scan.HasFront);
+        Assert.Equal("1", scan.QuantityText);
+    }
+
     // ---- Wachtrij ----
 
     [Fact]
@@ -489,11 +590,27 @@ public sealed class AppViewModelTests : IDisposable
         Assert.Equal("In wachtrij", row.StatusText);
         Assert.False(queue.IsRefreshing);
 
-        queue.SelectedFilter = queue.Filters.Single(f => f.Label == "Posted");
+        queue.SelectedFilter = queue.Filters.Single(f => f.Value == QueueStatus.Posted);
         await queue.RefreshCommand.ExecuteAsync(null);
         Assert.Empty(queue.Items);
-        Assert.Equal("Geen items met status Posted.", queue.EmptyText);
-        Assert.Equal(["Alle", "Queued", "Posted", "Failed"], queue.Filters.Select(f => f.Label));
+        Assert.Equal("Geen items met status Geplaatst.", queue.EmptyText);
+
+        queue.SelectedFilter = queue.Filters.Single(f => f.Value == QueueStatus.Queued);
+        await queue.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal("In wachtrij", Assert.Single(queue.Items).StatusText);
+    }
+
+    [Fact]
+    public void Queue_filters_use_the_same_dutch_status_text_as_the_list()
+    {
+        var queue = _app.CreateQueue();
+
+        Assert.Equal(["Alle", "In wachtrij", "Wordt geplaatst", "Geplaatst", "Mislukt"], queue.Filters.Select(f => f.Label));
+        Assert.Null(queue.Filters[0].Value);
+        Assert.Equal(Enum.GetValues<QueueStatus>().Cast<QueueStatus?>(), queue.Filters.Skip(1).Select(f => f.Value));
+        Assert.All(queue.Filters.Skip(1), f => Assert.Equal(Formatting.StatusLabel(f.Value!.Value), f.Label));
+        Assert.Contains(queue.Filters, f => f.Value == QueueStatus.Posting);
+        Assert.Same(queue.Filters[0], queue.SelectedFilter);
     }
 
     [Fact]

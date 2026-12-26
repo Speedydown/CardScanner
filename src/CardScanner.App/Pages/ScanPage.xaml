@@ -70,11 +70,11 @@
                 </VerticalStackLayout>
             </VerticalStackLayout>
 
-            <!-- Eén kaart, met optionele achterkant, direct herkennen. -->
+            <!-- Eén kaart, met optionele achterkant en aantal: in de scanwachtrij of direct herkennen. -->
             <BoxView HeightRequest="1" Margin="0,8" Color="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}" />
             <Label Style="{StaticResource SectionLabel}" Text="Eén kaart met achterkant" />
             <Label Style="{StaticResource Hint}"
-                   Text="Fotografeer de kaart recht van boven, goed belicht en zonder schittering, en wacht op het resultaat." />
+                   Text="Eén kaart per foto. Fotografeer de kaart recht van boven, goed belicht en zonder schittering." />
 
             <Grid ColumnDefinitions="*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
                 <Button Grid.Column="0"
@@ -114,9 +114,24 @@
                         Command="{Binding RemoveBackCommand}" />
             </Grid>
 
-            <Button Text="Herkennen"
+            <Grid ColumnDefinitions="90,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="2">
+                <Label Text="Aantal" Style="{StaticResource Hint}" />
+                <Entry Grid.Row="1"
+                       Keyboard="Numeric"
+                       Text="{Binding QuantityText}"
+                       AutomationId="BatchQuantityEntry" />
+                <Button Grid.Row="1" Grid.Column="1"
+                        Text="In scanlijst, volgende kaart"
+                        AutomationId="AddToBatchButton"
+                        FontAttributes="Bold"
+                        Command="{Binding AddToBatchCommand}" />
+            </Grid>
+            <Label Style="{StaticResource Hint}"
+                   Text="In scanlijst: de kaart gaat (met achterkant) in de scanwachtrij hierboven en Claude herkent hem op de achtergrond. Nu herkennen: wacht op het resultaat." />
+
+            <Button Text="Nu herkennen en bekijken"
                     AutomationId="RecognizeButton"
-                    FontAttributes="Bold"
+                    Style="{StaticResource Secondary}"
                     Command="{Binding RecognizeCommand}" />
 
             <VerticalStackLayout IsVisible="{Binding IsBusy}" Spacing="6">

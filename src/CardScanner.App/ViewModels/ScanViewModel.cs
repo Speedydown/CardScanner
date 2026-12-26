@@ -8,7 +8,8 @@ namespace CardScanner.App.ViewModels;
 
 /// <summary>
 /// Tab Scan. Snel scannen: foto, aantal, foto, aantal, ... de foto's gaan in de <see cref="ScanQueue"/> en worden op de
-/// achtergrond herkend; de resultaten bekijk je later. Daarnaast één kaart met voorkant en optionele achterkant direct laten herkennen.
+/// achtergrond herkend; de resultaten bekijk je later. Daarnaast één kaart met voorkant, optionele achterkant en aantal:
+/// in de scanwachtrij zetten ("In scanlijst, volgende kaart") of direct laten herkennen.
 /// </summary>
 public sealed partial class ScanViewModel : ObservableObject, IRecipient<ScannedCardQueuedMessage>
 {
@@ -48,15 +49,19 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFront))]
-    [NotifyCanExecuteChangedFor(nameof(RecognizeCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RecognizeCommand), nameof(AddToBatchCommand))]
     public partial PhotoFile? Front { get; set; }
+
+    /// <summary>Het aantal exemplaren van deze kaart (voor de scanlijst en voor direct herkennen).</summary>
+    [ObservableProperty]
+    public partial string QuantityText { get; set; } = "1";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasBack))]
     public partial PhotoFile? Back { get; set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(RecognizeCommand), nameof(PickFrontCommand), nameof(PickBackCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RecognizeCommand), nameof(PickFrontCommand), nameof(PickBackCommand), nameof(AddToBatchCommand))]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
     public partial bool IsBusy { get; set; }
 
@@ -85,10 +90,14 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
         Front = null;
         Back = null;
         ErrorMessage = null;
+        QuantityText = "1";
         SelectedGame = GameOptions[0];
     }
 
-    /// <summary>Alleen leegmaken als de opgeslagen kaart van dit scherm kwam (niet bij een kaart uit de scanwachtrij).</summary>
+    /// <summary>
+    /// Alleen leegmaken als de opgeslagen kaart direct van dit scherm herkend was. Een kaart uit de scanwachtrij gaat
+    /// daar uit (<see cref="ScanQueue"/>) en een half gemaakte volgende scan blijft staan.
+    /// </summary>
     public void Receive(ScannedCardQueuedMessage message)
     {
         if (_lastScanId is not null && message.ScanId == _lastScanId)
@@ -96,6 +105,41 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
             _lastScanId = null;
             Reset();
         }
+    }
+
+    // ---- Scanlijst: één kaart (met achterkant en aantal) in de scanwachtrij ----
+
+    private bool CanAddToBatch() => Front is not null && !IsBusy;
+
+    /// <summary>
+    /// De gemaakte foto('s) met het ingevulde aantal in de scanwachtrij zetten en het scherm vrijmaken voor de volgende
+    /// kaart; Claude herkent ze op de achtergrond.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanAddToBatch))]
+    private async Task AddToBatchAsync()
+    {
+        if (Front is not { } front || await ReadQuantityAsync() is not { } quantity)
+        {
+            return;
+        }
+
+        Queue.Add(front, Back, quantity, SelectedGame?.Value);
+        Front = null;
+        Back = null;
+        QuantityText = "1";
+        ErrorMessage = null; // het spel blijft staan: vaak scan je een stapel van één spel
+    }
+
+    /// <summary>Het ingevulde aantal (1–999), of null na een melding.</summary>
+    private async Task<int?> ReadQuantityAsync()
+    {
+        if (Formatting.TryParseQuantity(QuantityText, out var quantity))
+        {
+            return quantity;
+        }
+
+        await _dialogs.AlertAsync("Controleer de invoer", "Vul een aantal in van 1 tot en met 999.");
+        return null;
     }
 
     [RelayCommand(CanExecute = nameof(IsNotBusy))]
@@ -125,7 +169,7 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
     [RelayCommand(CanExecute = nameof(CanRecognize))]
     private async Task RecognizeAsync()
     {
-        if (Front is not { } front)
+        if (Front is not { } front || await ReadQuantityAsync() is not { } quantity)
         {
             return;
         }
@@ -155,7 +199,7 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
             // Via de scanwachtrij, zodat de server nooit twee Claude-herkenningen tegelijk draait.
             var result = await Queue.ScanNowAsync(front.Jpeg, Back?.Jpeg, SelectedGame?.Value);
             _lastScanId = result.ScanId;
-            _editor.LoadScan(result, front.LocalPath);
+            _editor.LoadScan(result, front.LocalPath, quantity);
             await _navigation.GoToAsync(AppTab.Result);
         }
         catch (ApiException ex)
