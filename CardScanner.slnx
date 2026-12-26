@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/CardScanner.App/CardScanner.App.csproj" />
     <Project Path="src/CardScanner.Core/CardScanner.Core.csproj" />
     <Project Path="src/CardScanner.Server/CardScanner.Server.csproj" />
   </Folder>

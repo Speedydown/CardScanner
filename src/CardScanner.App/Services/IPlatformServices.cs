@@ -1,0 +1,47 @@
+namespace CardScanner.App.Services;
+
+/// <summary>Meldingen, bevestigingen en keuzelijsten (in de app via Shell, in tests nagebootst).</summary>
+public interface IDialogService
+{
+    Task AlertAsync(string title, string message);
+
+    Task<bool> ConfirmAsync(string title, string message, string accept, string cancel = "Annuleren");
+
+    /// <summary>Geeft de gekozen knop, of null bij annuleren.</summary>
+    Task<string?> ChooseAsync(string title, IReadOnlyList<string> options, string cancel = "Annuleren");
+
+    /// <summary>Een korte melding onderaan het scherm.</summary>
+    Task ToastAsync(string message);
+}
+
+/// <summary>De tabs van de app.</summary>
+public enum AppTab
+{
+    Scan,
+    Result,
+    Queue,
+    Settings,
+}
+
+public interface INavigationService
+{
+    Task GoToAsync(AppTab tab);
+}
+
+/// <summary>Een foto die klaar is voor upload: verkleind JPEG plus een lokaal bestand voor de thumbnail.</summary>
+public sealed record PhotoFile(string LocalPath, byte[] Jpeg);
+
+/// <summary>Foto maken of kiezen, en verkleinen tot ±1600 px JPEG met gecorrigeerde EXIF-oriëntatie.</summary>
+public interface IPhotoService
+{
+    bool IsCameraAvailable { get; }
+
+    /// <summary>Null als de gebruiker annuleert.</summary>
+    Task<PhotoFile?> CaptureAsync();
+
+    /// <summary>Null als de gebruiker annuleert.</summary>
+    Task<PhotoFile?> PickAsync();
+}
+
+/// <summary>Geen toestemming voor camera of foto's (de platformcode vertaalt de MAUI-fout hiernaar).</summary>
+public sealed class PhotoPermissionException(string message, Exception? inner = null) : Exception(message, inner);

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="CardScanner.App.Pages.SettingsPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:CardScanner.App.ViewModels"
+    x:DataType="vm:SettingsViewModel"
+    Title="Instellingen">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="10">
+            <Label Style="{StaticResource SectionLabel}" Text="Server-URL" />
+            <Entry Keyboard="Url"
+                   AutomationId="ServerUrlEntry"
+                   Placeholder="{Binding DefaultUrl}"
+                   Text="{Binding ServerUrl}"
+                   ReturnCommand="{Binding SaveCommand}" />
+            <Label Style="{StaticResource Hint}"
+                   Text="Standaard is dit http://server:5090. Werkt de naam 'server' niet op je telefoon? Gebruik dan het LAN-IP van de server, bijvoorbeeld http://192.168.1.10:5090. De telefoon moet op het thuisnetwerk zitten." />
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <Button Text="Opslaan" Style="{StaticResource Secondary}" Command="{Binding SaveCommand}" />
+                <Button Grid.Column="1" Text="Standaard herstellen" Style="{StaticResource Secondary}" Command="{Binding ResetToDefaultCommand}" />
+            </Grid>
+            <Button Text="Verbinding testen" AutomationId="TestConnectionButton" Command="{Binding TestConnectionCommand}" />
+
+            <ActivityIndicator IsRunning="{Binding IsTesting}" IsVisible="{Binding IsTesting}" />
+            <Label Text="{Binding StatusText}"
+                   TextColor="{Binding IsConnected, Converter={StaticResource ConnectionColor}}"
+                   IsVisible="{Binding StatusText, Converter={StaticResource HasValue}}" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

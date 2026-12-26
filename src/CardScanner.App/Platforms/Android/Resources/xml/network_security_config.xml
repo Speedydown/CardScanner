@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  De CardScanner-server draait op http in het lokale netwerk (naam of LAN-IP, door de gebruiker in te stellen).
+  Daarom is cleartext toegestaan; de catalogusafbeeldingen (Scryfall, TCGdex) gaan gewoon over https.
+-->
+<network-security-config>
+	<base-config cleartextTrafficPermitted="true">
+		<trust-anchors>
+			<certificates src="system" />
+		</trust-anchors>
+	</base-config>
+</network-security-config>

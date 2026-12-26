@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="CardScanner.App.Pages.QueuePage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:CardScanner.App.ViewModels"
+    x:DataType="vm:QueueViewModel"
+    Title="Wachtrij">
+
+    <Grid RowDefinitions="Auto,Auto,*" Padding="16,12,16,0" RowSpacing="8">
+        <Label FontSize="16" FontAttributes="Bold" Text="{Binding TotalText}" AutomationId="QueueTotal" />
+
+        <VerticalStackLayout Grid.Row="1" Spacing="4">
+            <Picker Title="Status" ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" />
+            <Label Style="{StaticResource Error}"
+                   Text="{Binding ErrorMessage}"
+                   IsVisible="{Binding ErrorMessage, Converter={StaticResource HasValue}}" />
+        </VerticalStackLayout>
+
+        <RefreshView Grid.Row="2" IsRefreshing="{Binding IsRefreshing}" Command="{Binding RefreshCommand}">
+            <CollectionView ItemsSource="{Binding Items}" SelectionMode="None">
+                <CollectionView.EmptyView>
+                    <Label Margin="0,24" HorizontalTextAlignment="Center" Style="{StaticResource Hint}"
+                           Text="{Binding EmptyText, Source={RelativeSource AncestorType={x:Type vm:QueueViewModel}}, x:DataType=vm:QueueViewModel}" />
+                </CollectionView.EmptyView>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:QueueRow">
+                        <Grid Padding="0,6" ColumnDefinitions="60,*,Auto" ColumnSpacing="10">
+                            <Grid.GestureRecognizers>
+                                <TapGestureRecognizer
+                                    Command="{Binding OpenItemCommand, Source={RelativeSource AncestorType={x:Type vm:QueueViewModel}}, x:DataType=vm:QueueViewModel}"
+                                    CommandParameter="{Binding .}" />
+                            </Grid.GestureRecognizers>
+                            <Image Source="{Binding Thumbnail}" HeightRequest="84" WidthRequest="60" Aspect="AspectFit" />
+                            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
+                                <Label FontAttributes="Bold" Text="{Binding Name}" />
+                                <Label Style="{StaticResource Hint}" Text="{Binding SetLine}" />
+                                <Label Style="{StaticResource Hint}" Text="{Binding Details}" />
+                                <Label FontSize="12" Text="{Binding StatusText}" />
+                            </VerticalStackLayout>
+                            <Label Grid.Column="2" VerticalOptions="Center" FontAttributes="Bold" Text="{Binding QuantityAndPrice}" />
+                        </Grid>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </RefreshView>
+    </Grid>
+</ContentPage>

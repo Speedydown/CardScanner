@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="CardScanner.App.Pages.ResultPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:CardScanner.App.ViewModels"
+    x:DataType="vm:CardEditViewModel"
+    x:Name="Root"
+    Title="Resultaat">
+
+    <Grid>
+        <!-- Nog niets herkend -->
+        <VerticalStackLayout Padding="24" Spacing="8" VerticalOptions="Center" IsVisible="{Binding IsEmpty}">
+            <Label Style="{StaticResource Header}" HorizontalTextAlignment="Center" Text="Nog geen kaart herkend" />
+            <Label Style="{StaticResource Hint}" HorizontalTextAlignment="Center"
+                   Text="Maak op het tabblad Scan een foto van de kaart en tik op Herkennen, of tik in de Wachtrij op een item om het te bewerken." />
+        </VerticalStackLayout>
+
+        <ScrollView IsVisible="{Binding HasCard}">
+            <VerticalStackLayout Padding="16" Spacing="8">
+                <Label Style="{StaticResource Header}" Text="{Binding Title}" />
+
+                <!-- Catalogusafbeelding naast de eigen foto -->
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="12" RowDefinitions="Auto,240">
+                    <Label Grid.Column="0" Style="{StaticResource SectionLabel}" Text="Catalogus" />
+                    <Label Grid.Column="1" Style="{StaticResource SectionLabel}" Text="Jouw foto" />
+                    <Image Grid.Row="1" Grid.Column="0" Source="{Binding CardImageUrl}" Aspect="AspectFit" />
+                    <Image Grid.Row="1" Grid.Column="1" Source="{Binding OwnPhoto}" Aspect="AspectFit" />
+                </Grid>
+
+                <Label FontSize="20" FontAttributes="Bold" Text="{Binding Name}" />
+                <Label Text="{Binding SetLine}" />
+                <Label Style="{StaticResource Hint}" Text="{Binding GameLabel, StringFormat='Spel: {0}'}" />
+                <Label Style="{StaticResource Warning}"
+                       Text="{Binding PriceMessage}"
+                       IsVisible="{Binding PriceMessage, Converter={StaticResource HasValue}}" />
+
+                <!-- Andere printing kiezen -->
+                <Label Style="{StaticResource SectionLabel}" Text="{Binding CandidatesTitle}" />
+                <VerticalStackLayout BindableLayout.ItemsSource="{Binding Candidates}" Spacing="4">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CandidateItem">
+                            <Border Padding="8" StrokeThickness="1">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer
+                                        Command="{Binding SelectCandidateCommand, Source={RelativeSource AncestorType={x:Type vm:CardEditViewModel}}, x:DataType=vm:CardEditViewModel}"
+                                        CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
+                                <Grid ColumnDefinitions="48,*,Auto" ColumnSpacing="8">
+                                    <Image Source="{Binding ImageUrl}" HeightRequest="66" Aspect="AspectFit" />
+                                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                                        <Label FontAttributes="Bold" Text="{Binding Title}" />
+                                        <Label Style="{StaticResource Hint}" Text="{Binding Subtitle}" />
+                                    </VerticalStackLayout>
+                                    <Label Grid.Column="2" Text="✓" FontSize="22" TextColor="#2E7D32"
+                                           VerticalOptions="Center" IsVisible="{Binding IsSelected}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <Entry Placeholder="Kaartnaam"
+                           Text="{Binding SearchText}"
+                           ReturnType="Search"
+                           ReturnCommand="{Binding SearchCommand}" />
+                    <Picker Grid.Column="1" Title="Spel" WidthRequest="120"
+                            ItemsSource="{Binding SearchGameOptions}"
+                            SelectedItem="{Binding SelectedSearchGame}" />
+                </Grid>
+                <Button Text="Zoeken op naam" Style="{StaticResource Secondary}" Command="{Binding SearchCommand}" />
+                <ActivityIndicator IsRunning="{Binding IsSearching}" IsVisible="{Binding IsSearching}" />
+
+                <!-- Conditie, taal en vlaggen -->
+                <Label Style="{StaticResource SectionLabel}" Text="Conditie" />
+                <Picker Title="Conditie" ItemsSource="{Binding ConditionOptions}" SelectedItem="{Binding SelectedCondition}" />
+                <Label Style="{StaticResource Hint}"
+                       Text="{Binding ConditionReasoning, StringFormat='Onderbouwing van Claude: {0}'}"
+                       IsVisible="{Binding ConditionReasoning, Converter={StaticResource HasValue}}" />
+
+                <Label Style="{StaticResource SectionLabel}" Text="Taal" />
+                <Picker Title="Taal" ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding SelectedLanguage}" />
+
+                <FlexLayout Wrap="Wrap" AlignItems="Center">
+                    <HorizontalStackLayout Margin="0,0,16,0">
+                        <CheckBox IsChecked="{Binding IsFoil}" />
+                        <Label Text="Foil" VerticalOptions="Center" />
+                    </HorizontalStackLayout>
+                    <HorizontalStackLayout Margin="0,0,16,0">
+                        <CheckBox IsChecked="{Binding IsFirstEdition}" />
+                        <Label Text="1st Edition" VerticalOptions="Center" />
+                    </HorizontalStackLayout>
+                    <HorizontalStackLayout>
+                        <CheckBox IsChecked="{Binding IsReverseHolo}" />
+                        <Label Text="Reverse Holo" VerticalOptions="Center" />
+                    </HorizontalStackLayout>
+                </FlexLayout>
+
+                <!-- Prijzen -->
+                <Label Style="{StaticResource SectionLabel}" Text="Prijzen (Cardmarket)" />
+                <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto">
+                    <Label Grid.Column="0" Style="{StaticResource Hint}" Text="Trend" />
+                    <Label Grid.Column="1" Style="{StaticResource Hint}" Text="Laagste" />
+                    <Label Grid.Column="2" Style="{StaticResource Hint}" Text="Gem. 30 dagen" />
+                    <Label Grid.Row="1" Grid.Column="0" FontAttributes="Bold" Text="{Binding TrendText}" />
+                    <Label Grid.Row="1" Grid.Column="1" FontAttributes="Bold" Text="{Binding LowText}" />
+                    <Label Grid.Row="1" Grid.Column="2" FontAttributes="Bold" Text="{Binding Avg30Text}" />
+                </Grid>
+                <Label Style="{StaticResource Hint}" Text="{Binding PriceVariantText}"
+                       IsVisible="{Binding PriceVariantText, Converter={StaticResource HasValue}}" />
+                <HorizontalStackLayout Spacing="8">
+                    <Label VerticalOptions="Center" Text="{Binding SuggestedPriceText, StringFormat='Voorgestelde prijs: {0}'}" FontAttributes="Bold" />
+                    <ActivityIndicator IsRunning="{Binding IsPricing}" IsVisible="{Binding IsPricing}" HeightRequest="20" WidthRequest="20" />
+                </HorizontalStackLayout>
+
+                <!-- Aantal, prijs en opmerking -->
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto">
+                    <Label Style="{StaticResource SectionLabel}" Text="Aantal" />
+                    <Label Grid.Column="1" Style="{StaticResource SectionLabel}" Text="Prijs (€)" />
+                    <Entry Grid.Row="1" Keyboard="Numeric" Text="{Binding QuantityText}" AutomationId="QuantityEntry" />
+                    <Entry Grid.Row="1" Grid.Column="1" Keyboard="Numeric" Text="{Binding PriceText}" AutomationId="PriceEntry" />
+                </Grid>
+                <Label Style="{StaticResource SectionLabel}" Text="Opmerking" />
+                <Editor Placeholder="Bijv. kleine kras op de achterkant" AutoSize="TextChanges" Text="{Binding Comment}" />
+
+                <Button Margin="0,12,0,0" FontAttributes="Bold" Text="{Binding SaveButtonText}" Command="{Binding SaveCommand}" />
+                <Button Text="Verwijderen" BackgroundColor="#C62828" TextColor="White"
+                        IsVisible="{Binding IsExistingItem}" Command="{Binding DeleteCommand}" />
+                <Button Text="Annuleren" Style="{StaticResource Secondary}" Command="{Binding CancelCommand}" />
+                <ActivityIndicator IsRunning="{Binding IsSaving}" IsVisible="{Binding IsSaving}" />
+            </VerticalStackLayout>
+        </ScrollView>
+    </Grid>
+</ContentPage>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<Shell
+    x:Class="CardScanner.App.AppShell"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:pages="clr-namespace:CardScanner.App.Pages"
+    Title="CardScanner"
+    Shell.FlyoutBehavior="Disabled">
+
+    <TabBar>
+        <ShellContent
+            Title="Scan"
+            Icon="tab_scan.png"
+            Route="scan"
+            ContentTemplate="{DataTemplate pages:ScanPage}" />
+        <ShellContent
+            Title="Resultaat"
+            Icon="tab_result.png"
+            Route="resultaat"
+            ContentTemplate="{DataTemplate pages:ResultPage}" />
+        <ShellContent
+            Title="Wachtrij"
+            Icon="tab_queue.png"
+            Route="wachtrij"
+            ContentTemplate="{DataTemplate pages:QueuePage}" />
+        <ShellContent
+            Title="Instellingen"
+            Icon="tab_settings.png"
+            Route="instellingen"
+            ContentTemplate="{DataTemplate pages:SettingsPage}" />
+    </TabBar>
+
+</Shell>

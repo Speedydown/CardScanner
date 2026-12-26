@@ -1,0 +1,88 @@
+using CardScanner.App.Services;
+using CardScanner.Core;
+using CommunityToolkit.Mvvm.ComponentModel;
+
+namespace CardScanner.App.ViewModels;
+
+/// <summary>Een keuze in een Picker: waarde plus Nederlandse tekst.</summary>
+public sealed record Option<T>(T Value, string Label)
+{
+    public override string ToString() => Label;
+}
+
+/// <summary>Een kaart in de kandidaten- of zoeklijst.</summary>
+public sealed partial class CandidateItem(CardCandidate card, PriceInfo? prices) : ObservableObject
+{
+    /// <summary>De printing die nu gekozen is (voor het vinkje in de lijst).</summary>
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
+
+    public CardCandidate Card { get; } = card;
+    public PriceInfo? Prices { get; } = prices;
+
+    public string Title => Card.Name;
+
+    public string Subtitle
+    {
+        get
+        {
+            var parts = new List<string> { Formatting.SetLine(Card.SetName, Card.SetCode, Card.CollectorNumber) };
+            if (Prices?.Trend is { } trend)
+            {
+                parts.Add("trend " + Formatting.Money(trend));
+            }
+
+            if (Card.IdProduct is null)
+            {
+                parts.Add("geen Cardmarket-koppeling");
+            }
+            else if (Card.Confidence > 0)
+            {
+                parts.Add($"{Math.Round(Card.Confidence * 100):0}% zeker");
+            }
+
+            return string.Join(" · ", parts.Where(p => p.Length > 0));
+        }
+    }
+
+    public string? ImageUrl => Card.ImageUrl;
+
+    /// <summary>Dezelfde printing (zelfde product, of bij ontbrekend product dezelfde naam/set/nummer).</summary>
+    public bool IsSameAs(CardCandidate? other) =>
+        other is not null && (Card.IdProduct is { } id
+            ? id == other.IdProduct
+            : other.IdProduct is null && Card.Name == other.Name && Card.SetCode == other.SetCode && Card.CollectorNumber == other.CollectorNumber);
+}
+
+/// <summary>Een item in de wachtrijlijst.</summary>
+public sealed class QueueRow(QueueItemDto item, string? photoUrl)
+{
+    public QueueItemDto Item { get; } = item;
+    public string Name => Item.Name;
+    public string SetLine => Formatting.SetLine(Item.SetName, Item.SetCode, Item.CollectorNumber);
+
+    public string Details
+    {
+        get
+        {
+            var flags = new List<string> { Item.Condition.ToString(), Formatting.LanguageLabel(Item.Language) };
+            if (Item.IsFoil) flags.Add("Foil");
+            if (Item.IsFirstEdition) flags.Add("1st Edition");
+            if (Item.IsReverseHolo) flags.Add("Reverse Holo");
+            return string.Join(" · ", flags);
+        }
+    }
+
+    public string QuantityAndPrice => $"{Item.Quantity}× {Formatting.Money(Item.Price)}";
+    public string StatusText => Item.Error is { Length: > 0 } error && Item.Status == QueueStatus.Failed
+        ? $"{Formatting.StatusLabel(Item.Status)}: {error}"
+        : Formatting.StatusLabel(Item.Status);
+
+    public bool IsEditable => Item.Status == QueueStatus.Queued;
+
+    /// <summary>Catalogusafbeelding, anders de eigen foto.</summary>
+    public string? Thumbnail => string.IsNullOrWhiteSpace(Item.ImageUrl) ? photoUrl : Item.ImageUrl;
+}
+
+/// <summary>Messenger-bericht: er is een gescande kaart in de wachtrij gezet; het Scan-scherm mag leeg.</summary>
+public sealed record ScannedCardQueuedMessage;

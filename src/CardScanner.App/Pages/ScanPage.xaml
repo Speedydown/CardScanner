@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="CardScanner.App.Pages.ScanPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:CardScanner.App.ViewModels"
+    x:DataType="vm:ScanViewModel"
+    Title="Scan">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="12">
+            <Label Style="{StaticResource Header}" Text="Kaart scannen" />
+            <Label Style="{StaticResource Hint}"
+                   Text="Eén kaart per keer. Fotografeer de kaart recht van boven, goed belicht en zonder schittering." />
+
+            <Picker Title="Spel"
+                    ItemsSource="{Binding GameOptions}"
+                    SelectedItem="{Binding SelectedGame}"
+                    IsEnabled="{Binding IsNotBusy}" />
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+                <Button Grid.Column="0"
+                        Text="Foto voorkant"
+                        AutomationId="FrontPhotoButton"
+                        Command="{Binding PickFrontCommand}" />
+                <Button Grid.Column="1"
+                        Text="Foto achterkant (optioneel)"
+                        AutomationId="BackPhotoButton"
+                        LineBreakMode="WordWrap"
+                        Style="{StaticResource Secondary}"
+                        Command="{Binding PickBackCommand}" />
+
+                <Border Grid.Row="1" Grid.Column="0" HeightRequest="220" StrokeThickness="1" Padding="2">
+                    <Grid>
+                        <Label Text="Nog geen foto"
+                               Style="{StaticResource Hint}"
+                               HorizontalOptions="Center" VerticalOptions="Center"
+                               IsVisible="{Binding HasFront, Converter={StaticResource HasValue}, ConverterParameter=invert}" />
+                        <Image Source="{Binding Front.LocalPath}" Aspect="AspectFit" IsVisible="{Binding HasFront}" />
+                    </Grid>
+                </Border>
+                <Border Grid.Row="1" Grid.Column="1" HeightRequest="220" StrokeThickness="1" Padding="2">
+                    <Grid>
+                        <Label Text="Geen achterkant"
+                               Style="{StaticResource Hint}"
+                               HorizontalOptions="Center" VerticalOptions="Center"
+                               IsVisible="{Binding HasBack, Converter={StaticResource HasValue}, ConverterParameter=invert}" />
+                        <Image Source="{Binding Back.LocalPath}" Aspect="AspectFit" IsVisible="{Binding HasBack}" />
+                    </Grid>
+                </Border>
+
+                <Button Grid.Row="2" Grid.Column="1"
+                        Text="Achterkant weghalen"
+                        Style="{StaticResource Secondary}"
+                        IsVisible="{Binding HasBack}"
+                        Command="{Binding RemoveBackCommand}" />
+            </Grid>
+
+            <Button Text="Herkennen"
+                    AutomationId="RecognizeButton"
+                    FontAttributes="Bold"
+                    Command="{Binding RecognizeCommand}" />
+
+            <VerticalStackLayout IsVisible="{Binding IsBusy}" Spacing="6">
+                <ActivityIndicator IsRunning="{Binding IsBusy}" HorizontalOptions="Center" />
+                <Label HorizontalTextAlignment="Center"
+                       Text="Claude herkent de kaart… Dit kan tientallen seconden duren." />
+            </VerticalStackLayout>
+
+            <Label Style="{StaticResource Error}"
+                   Text="{Binding ErrorMessage}"
+                   IsVisible="{Binding ErrorMessage, Converter={StaticResource HasValue}}" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.23" />
@@ -19,6 +20,15 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!--
+    De MAUI-vrije code van de app (services en viewmodels) wordt hier meegecompileerd, zodat hij zonder Android te testen is
+    tegen de echte server in-process. De MAUI-implementaties (Maui/, Platforms/, Pages/) blijven erbuiten.
+  -->
+  <ItemGroup>
+    <Compile Include="..\..\src\CardScanner.App\Services\**\*.cs" Link="AppSource\Services\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\CardScanner.App\ViewModels\**\*.cs" Link="AppSource\ViewModels\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

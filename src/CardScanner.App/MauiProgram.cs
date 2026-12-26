@@ -1,0 +1,51 @@
+using CardScanner.App.Maui;
+using CardScanner.App.Pages;
+using CardScanner.App.Services;
+using CardScanner.App.ViewModels;
+using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Extensions.Logging;
+
+namespace CardScanner.App;
+
+public static class MauiProgram
+{
+	public static MauiApp CreateMauiApp()
+	{
+		var builder = MauiApp.CreateBuilder();
+		builder
+			.UseMauiApp<App>()
+			.ConfigureFonts(fonts =>
+			{
+				fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
+				fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
+			});
+
+		var services = builder.Services;
+		services.AddSingleton<IAppSettings, PreferencesAppSettings>();
+		services.AddSingleton<IDialogService, ShellDialogService>();
+		services.AddSingleton<INavigationService, ShellNavigationService>();
+		services.AddSingleton<IPhotoService, AndroidPhotoService>();
+		services.AddSingleton<IMessenger>(WeakReferenceMessenger.Default);
+		// Time-out 180 s: Claude kan tientallen seconden nodig hebben.
+		services.AddSingleton(_ => CardScannerApiClient.CreateHttpClient());
+		services.AddSingleton<ICardScannerApi, CardScannerApiClient>();
+
+		// Eén exemplaar per tab; het Resultaat-scherm wordt gedeeld door Scan en Wachtrij.
+		services.AddSingleton<ScanViewModel>();
+		services.AddSingleton<CardEditViewModel>();
+		services.AddSingleton<QueueViewModel>();
+		services.AddSingleton<SettingsViewModel>();
+
+		services.AddSingleton<AppShell>();
+		services.AddSingleton<ScanPage>();
+		services.AddSingleton<ResultPage>();
+		services.AddSingleton<QueuePage>();
+		services.AddSingleton<SettingsPage>();
+
+#if DEBUG
+		builder.Logging.AddDebug();
+#endif
+
+		return builder.Build();
+	}
+}
