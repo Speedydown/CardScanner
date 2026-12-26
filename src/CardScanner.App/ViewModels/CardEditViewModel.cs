@@ -161,8 +161,11 @@ public sealed partial class CardEditViewModel : ObservableObject
     /// <summary>Er staat een herkende kaart klaar die nog niet in de wachtrij is gezet.</summary>
     public bool HasUnsavedScan => HasCard && !IsExistingItem;
 
+    /// <summary>De scan die nu open staat (null bij een wachtrij-item zonder foto of een leeg scherm).</summary>
+    public Guid? ScanId => _scanId;
+
     /// <summary>Een nieuwe scan laden (vanaf het Scan-scherm).</summary>
-    public void LoadScan(ScanResult result, string? localPhotoPath)
+    public void LoadScan(ScanResult result, string? localPhotoPath, int quantity = 1)
     {
         var recognition = result.Recognition;
         var card = result.SelectedCandidate ?? result.Candidates.FirstOrDefault();
@@ -194,7 +197,7 @@ public sealed partial class CardEditViewModel : ObservableObject
             IsFoil = recognition?.IsFoil ?? false;
             IsFirstEdition = recognition?.IsFirstEdition ?? false;
             IsReverseHolo = recognition?.IsReverseHolo ?? false;
-            QuantityText = "1";
+            QuantityText = quantity.ToString(Formatting.Dutch);
             Comment = null;
             SearchText = null;
             SetPrices(result.Prices);
@@ -561,7 +564,7 @@ public sealed partial class CardEditViewModel : ObservableObject
             {
                 var result = await _api.AddToQueueAsync(request);
                 Clear();
-                _messenger.Send(new ScannedCardQueuedMessage());
+                _messenger.Send(new ScannedCardQueuedMessage(request.ScanId));
                 await _dialogs.ToastAsync(result.Merged
                     ? $"Bestaand item opgehoogd naar {result.Item.Quantity} stuks"
                     : $"{result.Item.Name} staat in de wachtrij");

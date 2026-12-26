@@ -4,7 +4,7 @@ Persoonlijke tool om Magic: The Gathering-kaarten te scannen, te waarderen en kl
 
 ## Flow
 
-1. **Scannen (Android-app).** Maak een foto van de voorkant van de kaart. Een foto van de achterkant is optioneel en helpt bij het bepalen van de conditie (randen en hoeken).
+1. **Scannen (Android-app).** Maak een foto van de voorkant van de kaart. Een foto van de achterkant is optioneel en helpt bij het bepalen van de conditie (randen en hoeken). Met de **scanlijst** hoef je niet per kaart te wachten: foto, aantal, "In scanlijst", volgende foto. De app laat Claude de foto's één voor één op de achtergrond herkennen (de lijst staat alleen in het geheugen van de app). Daarna tik je per kaart op het resultaat om het te controleren en in de wachtrij te zetten, en een mislukte herkenning probeer je met een tik opnieuw. "Nu herkennen en bekijken" scant één kaart direct.
 2. **Herkennen (server).** De app stuurt de foto('s) naar `CardScanner.Server` op `\\server`. Die laat Claude (Claude Code CLI met het abonnement, of de Anthropic API; vision) bepalen:
    - welke kaart het is: naam, set (code en naam), collector number, taal en of het een foil is;
    - in welke conditie de kaart is, volgens de Cardmarket-schaal MT / NM / EX / GD / LP / PL / PO, met een korte onderbouwing;
@@ -19,8 +19,8 @@ Persoonlijke tool om Magic: The Gathering-kaarten te scannen, te waarderen en kl
    - conditie, taal en foil;
    - aantal en prijs;
    - een opmerking.
-5. **In de wachtrij zetten.** Opslaan zet het item in de queue op de server (MySQL) met status `Queued`.
-6. **Overzicht (app).** Een simpele lijst van de queue: thumbnail, naam, set, conditie, aantal, prijs en status. De lijst is filterbaar op status, met bovenaan het totaal aantal en de totale waarde. Een item kun je openen, aanpassen en verwijderen zolang het `Queued` is.
+5. **In de wachtrij zetten.** Opslaan zet het item in de queue op de server (MySQL) met status `Queued` (in de app: "In wachtrij").
+6. **Overzicht (app).** Een simpele lijst van de queue: thumbnail, naam, set, conditie, aantal, prijs en status. De lijst is filterbaar op status (Alle, In wachtrij, Wordt geplaatst, Geplaatst, Mislukt: dezelfde teksten als in de lijst), met bovenaan het totaal aantal en de totale waarde. Een item kun je openen, aanpassen en verwijderen zolang het `Queued` is.
 7. **Posten (later, vanuit een Claude Code-sessie).** De gebruiker vraagt Claude via de browser om de queue op Cardmarket te zetten. Claude haalt `GET /api/queue?status=Queued` op, zet de items via de ingelogde Edge (CDP) op Cardmarket en meldt per item `POST /api/queue/{id}/posted` (of `/failed` met reden). De app hoeft dit niet zelf te doen. Zie "Posten naar Cardmarket" hieronder.
 
 ## Catalogus en prijzen (live gecontroleerd op 26-12-2026)

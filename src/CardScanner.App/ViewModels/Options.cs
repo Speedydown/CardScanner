@@ -84,5 +84,5 @@ public sealed class QueueRow(QueueItemDto item, string? photoUrl)
     public string? Thumbnail => string.IsNullOrWhiteSpace(Item.ImageUrl) ? photoUrl : Item.ImageUrl;
 }
 
-/// <summary>Messenger-bericht: er is een gescande kaart in de wachtrij gezet; het Scan-scherm mag leeg.</summary>
-public sealed record ScannedCardQueuedMessage;
+/// <summary>Messenger-bericht: er is een gescande kaart in de wachtrij gezet; het Scan-scherm mag leeg, of de kaart gaat uit de scanlijst.</summary>
+public sealed record ScannedCardQueuedMessage(Guid? ScanId);

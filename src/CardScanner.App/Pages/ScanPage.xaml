@@ -11,7 +11,7 @@
         <VerticalStackLayout Padding="16" Spacing="12">
             <Label Style="{StaticResource Header}" Text="Kaart scannen" />
             <Label Style="{StaticResource Hint}"
-                   Text="Eén kaart per keer. Fotografeer de kaart recht van boven, goed belicht en zonder schittering." />
+                   Text="Eén kaart per foto. Fotografeer de kaart recht van boven, goed belicht en zonder schittering." />
 
             <Picker Title="Spel"
                     ItemsSource="{Binding GameOptions}"
@@ -56,9 +56,24 @@
                         Command="{Binding RemoveBackCommand}" />
             </Grid>
 
-            <Button Text="Herkennen"
+            <Grid ColumnDefinitions="90,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="2">
+                <Label Text="Aantal" Style="{StaticResource Hint}" />
+                <Entry Grid.Row="1"
+                       Keyboard="Numeric"
+                       Text="{Binding QuantityText}"
+                       AutomationId="BatchQuantityEntry" />
+                <Button Grid.Row="1" Grid.Column="1"
+                        Text="In scanlijst, volgende kaart"
+                        AutomationId="AddToBatchButton"
+                        FontAttributes="Bold"
+                        Command="{Binding AddToBatchCommand}" />
+            </Grid>
+            <Label Style="{StaticResource Hint}"
+                   Text="Met de scanlijst hoef je niet te wachten: Claude herkent de foto's op de achtergrond, jij bekijkt de resultaten later." />
+
+            <Button Text="Nu herkennen en bekijken"
                     AutomationId="RecognizeButton"
-                    FontAttributes="Bold"
+                    Style="{StaticResource Secondary}"
                     Command="{Binding RecognizeCommand}" />
 
             <VerticalStackLayout IsVisible="{Binding IsBusy}" Spacing="6">
@@ -70,6 +85,40 @@
             <Label Style="{StaticResource Error}"
                    Text="{Binding ErrorMessage}"
                    IsVisible="{Binding ErrorMessage, Converter={StaticResource HasValue}}" />
+
+            <VerticalStackLayout IsVisible="{Binding HasBatch}" Spacing="8" Margin="0,8,0,0">
+                <Label Style="{StaticResource Header}" Text="Scanlijst" />
+                <Label Text="{Binding BatchSummary}" AutomationId="BatchSummary" />
+                <VerticalStackLayout BindableLayout.ItemsSource="{Binding Batch}" Spacing="6">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="vm:BatchScanItem">
+                            <Grid Padding="0,4" ColumnDefinitions="56,*,Auto,Auto" ColumnSpacing="10">
+                                <Grid.GestureRecognizers>
+                                    <TapGestureRecognizer
+                                        Command="{Binding OpenBatchItemCommand, Source={RelativeSource AncestorType={x:Type vm:ScanViewModel}}, x:DataType=vm:ScanViewModel}"
+                                        CommandParameter="{Binding .}" />
+                                </Grid.GestureRecognizers>
+                                <Image Source="{Binding Front.LocalPath}" HeightRequest="78" WidthRequest="56" Aspect="AspectFit" />
+                                <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
+                                    <Label FontAttributes="Bold" Text="{Binding Title}" />
+                                    <Label Style="{StaticResource Hint}" Text="{Binding SetLine}"
+                                           IsVisible="{Binding SetLine, Converter={StaticResource HasValue}}" />
+                                    <Label FontSize="12" Text="{Binding StatusText}" />
+                                </VerticalStackLayout>
+                                <Label Grid.Column="2" VerticalOptions="Center" FontAttributes="Bold" Text="{Binding QuantityText}" />
+                                <Button Grid.Column="3"
+                                        Text="✕"
+                                        Style="{StaticResource Secondary}"
+                                        Padding="10,0"
+                                        VerticalOptions="Center"
+                                        IsVisible="{Binding CanRemove}"
+                                        Command="{Binding RemoveBatchItemCommand, Source={RelativeSource AncestorType={x:Type vm:ScanViewModel}}, x:DataType=vm:ScanViewModel}"
+                                        CommandParameter="{Binding .}" />
+                            </Grid>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

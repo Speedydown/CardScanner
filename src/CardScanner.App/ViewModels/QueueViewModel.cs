@@ -6,7 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace CardScanner.App.ViewModels;
 
-/// <summary>Tab Wachtrij: overzicht met filter op status, totalen, bewerken en verwijderen van Queued-items.</summary>
+/// <summary>Tab Wachtrij: overzicht met filter op status, totalen, bewerken en verwijderen van items die in de wachtrij staan.</summary>
 public sealed partial class QueueViewModel : ObservableObject
 {
     public const string EditAction = "Bewerken";
@@ -29,12 +29,11 @@ public sealed partial class QueueViewModel : ObservableObject
         _constructed = true;
     }
 
+    /// <summary>"Alle" plus elke status, met dezelfde Nederlandse tekst als de lijst (<see cref="Formatting.StatusLabel"/>).</summary>
     public IReadOnlyList<Option<QueueStatus?>> Filters { get; } =
     [
         new(null, "Alle"),
-        new(QueueStatus.Queued, "Queued"),
-        new(QueueStatus.Posted, "Posted"),
-        new(QueueStatus.Failed, "Failed"),
+        .. Enum.GetValues<QueueStatus>().Select(s => new Option<QueueStatus?>(s, Formatting.StatusLabel(s))),
     ];
 
     public ObservableCollection<QueueRow> Items { get; } = [];
@@ -92,7 +91,7 @@ public sealed partial class QueueViewModel : ObservableObject
             TotalText = $"{cards} · totale waarde {Formatting.Money(result.TotalValue)}";
             ErrorMessage = null;
             EmptyText = Items.Count == 0
-                ? SelectedFilter?.Value is { } s ? $"Geen items met status {s}." : "De wachtrij is leeg."
+                ? SelectedFilter?.Value is { } s ? $"Geen items met status {Formatting.StatusLabel(s)}." : "De wachtrij is leeg."
                 : null;
         }
         catch (ApiException ex)
@@ -123,7 +122,7 @@ public sealed partial class QueueViewModel : ObservableObject
         if (!row.IsEditable)
         {
             await _dialogs.AlertAsync(row.Name,
-                $"Dit item heeft status {Formatting.StatusLabel(row.Item.Status)}. Alleen items die nog in de wachtrij staan (Queued) kun je bewerken of verwijderen.");
+                $"Dit item heeft status {Formatting.StatusLabel(row.Item.Status)}. Alleen items die nog in de wachtrij staan ({Formatting.StatusLabel(QueueStatus.Queued)}) kun je bewerken of verwijderen.");
             return;
         }
 
