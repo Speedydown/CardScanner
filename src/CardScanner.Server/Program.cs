@@ -2,6 +2,7 @@ using CardScanner.Core;
 using CardScanner.Server.Catalog;
 using CardScanner.Server.Configuration;
 using CardScanner.Server.Data;
+using CardScanner.Server.Recognition;
 
 // Als Windows-service is de werkmap System32: zet de content root op de map van de exe.
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -16,6 +17,7 @@ builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection(Stor
 builder.Services.ConfigureHttpJsonOptions(o => CardScannerJson.Configure(o.SerializerOptions));
 builder.Services.AddCardScannerDatabase(builder.Configuration);
 builder.Services.AddCardCatalog(builder.Configuration);
+builder.Services.AddCardRecognition(builder.Configuration);
 
 var app = builder.Build();
 

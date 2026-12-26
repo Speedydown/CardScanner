@@ -1,0 +1,111 @@
+using System.Text.Json.Nodes;
+using CardScanner.Core;
+
+namespace CardScanner.Server.Recognition;
+
+/// <summary>De prompt en het JSON-schema voor de herkenning, gedeeld door de CLI- en de API-implementatie.</summary>
+public static class RecognitionPrompt
+{
+    public const string ToolName = "record_card";
+
+    public const string ToolDescription =
+        "Record the identification and condition assessment of the trading card shown in the photos.";
+
+    /// <summary>De instructies voor Claude (Engels).</summary>
+    public const string Instructions =
+        """
+        You identify a single trading card from photos for a collector who sells on Cardmarket.
+        The card is either Magic: The Gathering ("Magic") or Pokemon ("Pokemon"), printed in English or Dutch.
+        You get a photo of the front and, optionally, a photo of the back.
+
+        Determine:
+        - game: "Magic" or "Pokemon".
+        - name: the official ENGLISH card name, also when the card is printed in Dutch (e.g. a Dutch card shows its Dutch name, but you give the English one).
+        - printed_name: the name exactly as printed on the card.
+        - set_code: the set code (Magic: the Scryfall/expansion code such as "dmu"; Pokemon: the set id such as "neo1", or the set symbol's abbreviation if you are unsure). null if unknown.
+        - set_name: the English set name, e.g. "Neo Genesis". null if unknown.
+        - collector_number: exactly as printed, e.g. "69/111" or "123". null if not visible.
+        - language: the language the card is printed in ("English" or "Dutch"; another Cardmarket language name only if the card clearly is in that language).
+        - is_foil: true if the card is foil/holographic (for Pokemon: a holo card with holographic artwork).
+        - is_first_edition: true only if a "1st Edition" / "Edition 1" stamp is visible on the card.
+        - is_reverse_holo: true for a Pokemon reverse holo (the card body is foil, the artwork is not). false for Magic.
+        - condition: the Cardmarket grade, one of MT, NM, EX, GD, LP, PL, PO (Mint, Near Mint, Excellent, Good, Light Played, Played, Poor), judged on corners, edges, surface (scratches, print lines, dents, creases, stains) and, if the back photo is given, the back as well (whitening on the edges and corners shows best there).
+        - condition_reasoning: a short explanation of the condition, IN DUTCH (one or two sentences).
+        - confidence: your confidence in the identification (name + set + number), from 0 to 1.
+        - alternatives: other printings or cards it might be, each with name, set, number and confidence. Empty if you are sure.
+
+        Be honest about photo quality: blurry, glared, cropped or poorly lit photos must lower your confidence.
+        Grade the condition conservatively when you cannot see corners, edges or surface clearly: NM is the upper limit, give MT only when the card is truly flawless and you can see that clearly.
+        """;
+
+    /// <summary>Het JSON-schema van het antwoord (ook het input_schema van de tool <c>record_card</c>).</summary>
+    public static JsonObject CreateSchema()
+    {
+        static JsonObject Str(string description, bool nullable = false) => new()
+        {
+            ["type"] = nullable ? new JsonArray("string", "null") : "string",
+            ["description"] = description,
+        };
+
+        static JsonObject Enum(IEnumerable<string> values, string description) => new()
+        {
+            ["type"] = "string",
+            ["enum"] = new JsonArray(values.Select(v => (JsonNode)v).ToArray()),
+            ["description"] = description,
+        };
+
+        static JsonObject Bool(string description) => new() { ["type"] = "boolean", ["description"] = description };
+
+        static JsonObject Num(string description) => new() { ["type"] = "number", ["description"] = description };
+
+        static JsonObject Obj(JsonObject properties) => new()
+        {
+            ["type"] = "object",
+            ["properties"] = properties,
+            ["required"] = new JsonArray(properties.Select(p => (JsonNode)p.Key).ToArray()),
+            ["additionalProperties"] = false,
+        };
+
+        var alternative = Obj(new JsonObject
+        {
+            ["name"] = Str("English card name"),
+            ["set"] = Str("Set code or set name", nullable: true),
+            ["number"] = Str("Collector number as printed", nullable: true),
+            ["confidence"] = Num("0 to 1"),
+        });
+
+        return Obj(new JsonObject
+        {
+            ["game"] = Enum(System.Enum.GetNames<Game>(), "The trading card game"),
+            ["name"] = Str("Official English card name, also for a Dutch card"),
+            ["printed_name"] = Str("Name exactly as printed on the card", nullable: true),
+            ["set_code"] = Str("Set code, e.g. dmu or neo1", nullable: true),
+            ["set_name"] = Str("English set name", nullable: true),
+            ["collector_number"] = Str("Collector number as printed, e.g. 69/111", nullable: true),
+            ["language"] = Enum(System.Enum.GetNames<Language>(), "Language the card is printed in"),
+            ["is_foil"] = Bool("Foil or holographic"),
+            ["is_first_edition"] = Bool("A 1st Edition stamp is visible"),
+            ["is_reverse_holo"] = Bool("Pokemon reverse holo"),
+            ["condition"] = Enum(System.Enum.GetNames<Condition>(), "Cardmarket grade"),
+            ["condition_reasoning"] = Str("Short explanation of the condition, in Dutch"),
+            ["confidence"] = Num("Confidence in the identification, 0 to 1"),
+            ["alternatives"] = new JsonObject { ["type"] = "array", ["items"] = alternative },
+        });
+    }
+
+    /// <summary>De volledige prompt voor de CLI: de instructies, welke bestanden te lezen en het schema.</summary>
+    public static string BuildCliPrompt(string frontFileName, string? backFileName)
+    {
+        var files = backFileName is null
+            ? $"The photo of the front is the file \"{frontFileName}\" in the current directory. There is no photo of the back."
+            : $"The photo of the front is the file \"{frontFileName}\" and the photo of the back is \"{backFileName}\", both in the current directory.";
+
+        return $"""
+            {Instructions}
+            {files} Read the photo file(s) with the Read tool; do not use any other files or tools.
+
+            Answer with ONLY one JSON object (no other text, no Markdown) that matches this JSON schema:
+            {CreateSchema().ToJsonString()}
+            """;
+    }
+}

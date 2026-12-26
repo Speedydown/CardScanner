@@ -63,6 +63,10 @@ public sealed class RecognitionResult
     public double Confidence { get; set; }
 
     public List<RecognitionAlternative> Alternatives { get; set; } = [];
+
+    /// <summary>Het ruwe JSON-object van Claude, voor Scans.RawClaudeJson. Gaat niet mee naar de app.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? RawJson { get; set; }
 }
 
 /// <summary>Antwoord van <c>POST /api/scan</c>.</summary>

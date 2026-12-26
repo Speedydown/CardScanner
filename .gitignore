@@ -492,3 +492,6 @@ appsettings.Production.json
 .env.local
 photos/
 
+
+# Lokale testfoto's (niet committen)
+testdata/local/

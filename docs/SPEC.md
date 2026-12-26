@@ -5,7 +5,7 @@ Persoonlijke tool om Magic: The Gathering-kaarten te scannen, te waarderen en kl
 ## Flow
 
 1. **Scannen (Android-app).** Maak een foto van de voorkant van de kaart. Een foto van de achterkant is optioneel en helpt bij het bepalen van de conditie (randen en hoeken).
-2. **Herkennen (server).** De app stuurt de foto('s) naar `CardScanner.Server` op `\\server`. Die laat Claude (Anthropic API, vision) bepalen:
+2. **Herkennen (server).** De app stuurt de foto('s) naar `CardScanner.Server` op `\\server`. Die laat Claude (Claude Code CLI met het abonnement, of de Anthropic API; vision) bepalen:
    - welke kaart het is: naam, set (code en naam), collector number, taal en of het een foil is;
    - in welke conditie de kaart is, volgens de Cardmarket-schaal MT / NM / EX / GD / LP / PL / PO, met een korte onderbouwing;
    - hoe zeker die herkenning is, plus eventueel alternatieve kandidaten.
@@ -77,7 +77,11 @@ De afbeelding komt van TCGdex: `{image}/high.png`, zonder key.
   - `POST /api/queue/{id}/posted` en `POST /api/queue/{id}/failed`.
   - `GET /api/photos/{id}` levert de opgeslagen foto's.
   - `GET /health`.
-  - Claude via de Anthropic Messages API (vision). Het model is instelbaar (`Claude:Model`), standaard `claude-sonnet-5-5`. Gebruik gestructureerde JSON-output (tool use / JSON-schema) voor de herkenning.
+  - Herkenning achter `ICardRecognizer` (`src/CardScanner.Server/Recognition`), keuze via `Claude:Mode` = `Cli` | `Api` (standaard `Cli`). Het model is instelbaar (`Claude:Model`), standaard `claude-sonnet-5-5`; time-out `Claude:TimeoutSeconds` (120).
+    - **Cli** (afspraak met Teake, gaat vóór de rest): Claude Code CLI headless (`claude -p --output-format json --tools Read --allowedTools Read(./**) --permission-mode dontAsk --safe-mode --strict-mcp-config --no-session-persistence`) met het long-lived OAuth-token van het abonnement (`claude setup-token`) in `Claude:OAuthToken` of de env var `CLAUDE_CODE_OAUTH_TOKEN`. Als er een token is, krijgt het proces geen `ANTHROPIC_API_KEY` mee (die zou voorgaan). De foto's gaan naar een tijdelijke werkmap (`Claude:WorkPath`, standaard %TEMP%\cardscanner-claude), die altijd wordt opgeruimd. Pad naar claude: `Claude:CliPath`, anders PATH en de bekende installatiepaden. Draait de service als LocalSystem, zet dan `Claude:CliPath`.
+    - **Api**: Anthropic Messages API (`anthropic-version: 2026-10-21`) met beide foto's als base64 en gestructureerde output via één tool `record_card` (`strict: true`, `tool_choice: auto`; geforceerde tool-keuze geeft op de huidige modellen een 400). Key in `Anthropic:ApiKey`/`ANTHROPIC_API_KEY` (of `Claude:ApiKey`). Server-side fallbacks bij een weigering (`Claude:UseFallbacks`).
+    - Beide gebruiken dezelfde prompt en hetzelfde schema (`RecognitionPrompt`) en dezelfde parser (`ClaudeResponseParser`: JSON ook in een json-codeblok of met tekst eromheen, en varianten als "Near Mint" → NM). De ruwe JSON staat in `RecognitionResult.RawJson` (niet in de API-JSON) en gaat via `scan.ApplyRecognition(...)` naar `Scans.RawClaudeJson`.
+    - Live test: `CARDSCANNER_LIVE_CLAUDE=Cli` (of `Api`) en de testfoto's in `testdata/local/` (git-ignored): `dotnet test --filter FullyQualifiedName~LiveClaudeRecognitionTests`.
   - Een achtergrondtaak ververst de Scryfall bulk data, de Cardmarket price guides en productlijsten (Magic en Pokemon) en de TCGdex-setlijst elke dag. Zie "Catalogus en prijzen".
 - `tools/cardmarket-poster/`: Node-script (CDP naar Edge) dat de queue post. Zie hieronder.
 - Tests: `tests/CardScanner.Tests` (xUnit) voor de prijsmatching, de conditiefactor en het parsen van Claude-JSON, met een gemockte Anthropic-client.
@@ -92,7 +96,7 @@ De afbeelding komt van TCGdex: `{image}/high.png`, zonder key.
 
 ## Secrets (nooit in git; de repo is publiek)
 
-- Op server: `C:\CardScanner\appsettings.Production.json` (git-ignored) met `ConnectionStrings:CardScanner` en `Anthropic:ApiKey`. Environment variables als alternatief: `CARDSCANNER_DB`, `ANTHROPIC_API_KEY`.
+- Op server: `C:\CardScanner\appsettings.Production.json` (git-ignored) met `ConnectionStrings:CardScanner`, `Claude:OAuthToken` en eventueel `Anthropic:ApiKey`. Environment variables als alternatief: `CARDSCANNER_DB`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`.
 - Op de dev-pc: `%USERPROFILE%\.cardscanner\appsettings.Production.json`.
 
 ## Deploy

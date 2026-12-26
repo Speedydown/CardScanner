@@ -18,8 +18,9 @@ Scan Magic-kaarten met de telefoon. Claude herkent de kaart en de conditie, de p
 - Database `cardscanner` (utf8mb4) met gebruiker `'cardscanner'@'%'`, die alleen `GRANT ALL ON cardscanner.*` heeft, staat op server:3306 (MySQL 8.0.18). Tabelnamen zijn daar lowercase (`lower_case_table_names=1`).
 - Waar de connectionstring (`ConnectionStrings:CardScanner`) vandaan komt, de laatste wint: `%USERPROFILE%\.cardscanner\appsettings.Production.json` (dev, `Server=server`), dan `appsettings.Production.json` in de map boven de app (server: `C:\CardScanner\appsettings.Production.json`, `Server=localhost`), dan de env var `CARDSCANNER_DB`. Een voorbeeld staat in `src/CardScanner.Server/appsettings.Production.example.json`.
 - Foto's: `Storage:PhotoPath`, standaard `E:\CardScanner\photos`.
+- Claude: `Claude:Mode` = `Cli` (standaard; `claude -p` met `CLAUDE_CODE_OAUTH_TOKEN`/`Claude:OAuthToken` uit `claude setup-token`) of `Api` (`ANTHROPIC_API_KEY`/`Anthropic:ApiKey`). Code in `src/CardScanner.Server/Recognition`. Live test: `CARDSCANNER_LIVE_CLAUDE=Cli` met de testfoto's in `testdata/local/` (git-ignored, nooit committen).
 - Catalogus- en prijsbestanden (Scryfall, Cardmarket, TCGdex): `Storage:CachePath`, standaard `C:\CardScanner\cache`. Controle met echte data: `dotnet run --project tools/CatalogCheck -- <cache-map>`. Zie "Catalogus en prijzen" in `docs/SPEC.md`.
 
 ## Regels
-- **Publieke repo: commit nooit secrets.** Dat geldt voor de DB-wachtwoorden, de Anthropic API key en Cardmarket-gegevens. De server leest ze uit `appsettings.Production.json` (git-ignored) of uit de env vars `CARDSCANNER_DB` en `ANTHROPIC_API_KEY`.
+- **Publieke repo: commit nooit secrets.** Dat geldt voor de DB-wachtwoorden, de Anthropic API key, het Claude OAuth-token en Cardmarket-gegevens. De server leest ze uit `appsettings.Production.json` (git-ignored) of uit de env vars `CARDSCANNER_DB` en `ANTHROPIC_API_KEY`.
 - Deploy self-contained win-x64 naar `C:\CardScanner\app` op server, als Windows-service op poort 5090.
