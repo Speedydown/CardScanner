@@ -1,0 +1,13 @@
+{
+  "name": "cardmarket-poster",
+  "private": true,
+  "description": "Zet de CardScanner-verkoopwachtrij op Cardmarket via een ingelogde Edge (CDP).",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "check": "node --check cdp.mjs && node --check cardmarket.mjs && node --check page-scripts.mjs && node --check queue-api.mjs && node --check post-queue.mjs",
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}

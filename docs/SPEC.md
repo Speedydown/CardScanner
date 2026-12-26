@@ -118,6 +118,13 @@ Wat al bekend is uit een eerdere sessie (prijzen wijzigen):
 - Controleer daarna via `/en/Magic/Stock/Offers/Singles?name=...` of het artikel er staat.
 - Langzaam tempo (≥ 0,5 s per actie), alleen het eigen account. Geen credentials in het script.
 
+Het skelet staat er (Node 22+, ESM, geen dependencies; werkwijze in `tools/cardmarket-poster/README.md`):
+- `start-edge.ps1` start Edge met het profiel en de poort. Daarna: `node post-queue.mjs --server http://server:5090 [--dry-run] [--limit N] [--game Magic|Pokemon]`.
+- Magic én Pokemon (`/en/<Game>/Products/Singles/...`). In het formulier komen taal, conditie, foil (Magic), 1st Edition en reverse holo (Pokemon), aantal, prijs en opmerking.
+- De veldnamen en -waarden staan op één plek, in het blok `TODO(cardmarket): VERKOOPFORMULIER-VELDEN` in `cardmarket.mjs`. Ze zijn nog niet bevestigd. `--dry-run` met een ingelogde Edge toont de echte velden van het formulier.
+- Gaat er iets mis, dan meldt het script `/failed` met de reden. Is het formulier wel verstuurd maar het artikel niet in de stock teruggevonden, dan staat dat in de reden. Controleer dan eerst de stock voordat je het item opnieuw in de queue zet. Draait Edge niet, dan krijg je een melding met exitcode 2 en blijft de queue onaangeroerd. Bij `--dry-run` volgt alleen het plan per item.
+- Tests: `node --test "test/*.test.mjs"` in `tools/cardmarket-poster`, met een nep-Edge (CDP via WebSocket) en een nep-queue.
+
 ## Niet-doelen
 
 - Geen eigen login of multi-user.
