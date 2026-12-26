@@ -18,6 +18,7 @@ Scan Magic-kaarten met de telefoon. Claude herkent de kaart en de conditie, de p
 - Database `cardscanner` (utf8mb4) met gebruiker `'cardscanner'@'%'`, die alleen `GRANT ALL ON cardscanner.*` heeft, staat op server:3306 (MySQL 8.0.18). Tabelnamen zijn daar lowercase (`lower_case_table_names=1`).
 - Waar de connectionstring (`ConnectionStrings:CardScanner`) vandaan komt, de laatste wint: `%USERPROFILE%\.cardscanner\appsettings.Production.json` (dev, `Server=server`), dan `appsettings.Production.json` in de map boven de app (server: `C:\CardScanner\appsettings.Production.json`, `Server=localhost`), dan de env var `CARDSCANNER_DB`. Een voorbeeld staat in `src/CardScanner.Server/appsettings.Production.example.json`.
 - Foto's: `Storage:PhotoPath`, standaard `E:\CardScanner\photos`.
+- Catalogus- en prijsbestanden (Scryfall, Cardmarket, TCGdex): `Storage:CachePath`, standaard `C:\CardScanner\cache`. Controle met echte data: `dotnet run --project tools/CatalogCheck -- <cache-map>`. Zie "Catalogus en prijzen" in `docs/SPEC.md`.
 
 ## Regels
 - **Publieke repo: commit nooit secrets.** Dat geldt voor de DB-wachtwoorden, de Anthropic API key en Cardmarket-gegevens. De server leest ze uit `appsettings.Production.json` (git-ignored) of uit de env vars `CARDSCANNER_DB` en `ANTHROPIC_API_KEY`.

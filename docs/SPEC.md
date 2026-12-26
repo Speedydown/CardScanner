@@ -13,7 +13,7 @@ Persoonlijke tool om Magic: The Gathering-kaarten te scannen, te waarderen en kl
    - Scryfall bulk data (`default_cards`, https://api.scryfall.com/bulk-data) koppelt naam, set en collector number aan `cardmarket_id`, en dat is het `idProduct`. Download die dagelijks en cache hem lokaal.
    - De Cardmarket price guide `https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_1.json` (dagelijks) levert `trend`, `low`, `avg1`, `avg7` en `avg30`, plus de `-foil`-varianten.
    - Fallback: `https://downloads.s3.cardmarket.com/productCatalog/productList/products_singles_1.json` (idProduct, naam en idExpansion).
-   - **Voorgestelde verkoopprijs:** de trendprijs (bij foil de foil-trend), minimaal € 0,02. Bij EX en slechter een lagere prijs via een instelbare factor per conditie. Standaard: MT/NM 1,0 · EX 0,85 · GD 0,7 · LP 0,6 · PL 0,45 · PO 0,3.
+   - **Voorgestelde verkoopprijs:** de trendprijs (bij foil de foil-trend), minimaal € 0,02. Bij EX en slechter een lagere prijs via een instelbare factor per conditie. Standaard: MT/NM 1,0 · EX 0,85 · GD 0,7 · LP 0,6 · PL 0,45 · PO 0,3. Zie "Catalogus en prijzen" voor de volledige formule, de Pokemon-bronnen en de live gecontroleerde formaten.
 4. **Controleren (app).** De gebruiker ziet de herkende kaart met de Scryfall-afbeelding, de conditie die Claude voorstelt met de onderbouwing, en de prijzen (trend, low, avg30) met de voorgestelde prijs. De gebruiker kan aanpassen:
    - de kaart of printing (kiezen uit de kandidaten of zoeken op naam);
    - conditie, taal en foil;
@@ -23,6 +23,47 @@ Persoonlijke tool om Magic: The Gathering-kaarten te scannen, te waarderen en kl
 6. **Overzicht (app).** Een simpele lijst van de queue: thumbnail, naam, set, conditie, aantal, prijs en status. De lijst is filterbaar op status, met bovenaan het totaal aantal en de totale waarde. Een item kun je openen, aanpassen en verwijderen zolang het `Queued` is.
 7. **Posten (later, vanuit een Claude Code-sessie).** De gebruiker vraagt Claude via de browser om de queue op Cardmarket te zetten. Claude haalt `GET /api/queue?status=Queued` op, zet de items via de ingelogde Edge (CDP) op Cardmarket en meldt per item `POST /api/queue/{id}/posted` (of `/failed` met reden). De app hoeft dit niet zelf te doen. Zie "Posten naar Cardmarket" hieronder.
 
+## Catalogus en prijzen (live gecontroleerd op 26-12-2026)
+
+Afspraken met Teake gaan vóór de rest van deze spec: **Magic én Pokemon**, talen Engels en Nederlands, en voor Pokemon de vlaggen 1st Edition en Reverse Holo. Een 1st Edition is op Cardmarket géén apart product, en de publieke price guide maakt er geen onderscheid in. Daarom is er een instelbare factor (`Pricing:FirstEditionFactor`).
+
+`CatalogRefreshService` (een IHostedService) downloadt bij het opstarten elk bestand dat ontbreekt of ouder is dan `Catalog:MaxAge` (24 uur) naar `Storage:CachePath` (standaard `C:\CardScanner\cache`). Daarna kijkt hij elk uur (`Catalog:CheckInterval`) opnieuw, dus in de praktijk ververst hij dagelijks. Een download gaat eerst naar `*.download` en wordt daarna hernoemd. Mislukt er een, dan blijft de vorige cache in gebruik. De bestanden worden streaming ingelezen; in het geheugen blijven alleen compacte indexen (`CatalogService`, ongeveer 111k Magic-printings en 77k Pokemon-producten, laden duurt ±5 s). Elke request stuurt `User-Agent: CardScanner/1.0` (een generieke naam, zonder persoonsgegevens) en `Accept: application/json, */*;q=0.8`.
+
+| Bestand in de cache | Bron | Formaat |
+|---|---|---|
+| `scryfall-default-cards.jsonl.gz` | `GET https://api.scryfall.com/bulk-data`, entry `type = "default_cards"`, veld **`jsonl_download_uri`** (bv. `https://data.scryfall.io/default-cards/default-cards-20261226100626.jsonl.gz`, ±56 MB gzip) | **Gzip-JSON Lines**: één kaartobject per regel. Scryfall geeft in de bulk-data-lijst geen `download_uri` (JSON-array) meer, alleen `jsonl_download_uri` en `compressed_size`. De code valt terug op `download_uri` als die er toch is (dan `scryfall-default-cards.json`) en herkent het formaat aan de inhoud. Gebruikte velden: `name`, `lang`, `set`, `set_name`, `collector_number`, `cardmarket_id`, `released_at`, `digital`, `image_uris.normal`, `card_faces[0].image_uris.normal` |
+| `cardmarket-price-guide-1.json` / `-6.json` | `https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_1.json` (Magic, ±27 MB) en `price_guide_6.json` (Pokemon, ±16 MB) | `{ "version": 1, "createdAt": "...", "priceGuides": [ { "idProduct", "idCategory", "avg", "low", "trend", "avg1", "avg7", "avg30", ... } ] }`. Magic heeft daarnaast `avg-foil`, `low-foil`, `trend-foil`, `avg1-foil`, `avg7-foil` en `avg30-foil`. **Pokemon heeft geen `-foil`- maar `-holo`-kolommen** (`trend-holo` enz.), dat is de reverse holo. In `PriceInfo` staan die in de `*Foil`-velden |
+| `cardmarket-products-singles-1.json` / `-6.json` | `https://downloads.s3.cardmarket.com/productCatalog/productList/products_singles_1.json` / `products_singles_6.json` | `{ "version", "createdAt", "products": [ { "idProduct", "name", "idCategory", "categoryName", "idExpansion", "idMetacard", "dateAdded" } ] }`. **Geen collector number en geen setnaam.** Pokemon-namen bevatten de aanvallen: `"Onix [Screech \| Rage]"` |
+| `tcgdex-sets-en.json` | `GET https://api.tcgdex.net/v2/en/sets` (gratis, geen key) | `[ { "id": "neo1", "name": "Neo Genesis", "cardCount": { "official": 111, "total": 111 } } ]` |
+| `tcgdex/cards/{set}-{nr}.json` | Op aanvraag: `GET https://api.tcgdex.net/v2/en/sets/{setId}/{localId}` | Kaart met `name`, `localId`, `image`, `attacks[].name`, `abilities[].name` en `variants_detailed[].thirdParty.cardmarket` (= Cardmarket idProduct). De cache verloopt niet |
+
+Niet beschikbaar: de expansions-lijst van Cardmarket. `productList/expansions_1.json`, `expansions_6.json` en `expansions/expansions_6.json` geven **403**. Ook `products_nonsingles_6.json` bestaat, maar die is niet nodig.
+
+**Magic-matching** (`MagicIndex`):
+1. Setcode (of setnaam → setcode) + collector number geeft één Scryfall-printing (zekerheid 1,0). `"0146/249"` wordt `146`. Klopt de naam niet bij die printing, dan volgt stap 2.
+2. Naam + set geeft de printings in die set (0,9 bij één printing, anders 0,7).
+3. Alleen de naam geeft alle printings: eerst die met een Cardmarket-koppeling, dan de nieuwste (0,6 of 0,3).
+
+Het `cardmarket_id` is het `idProduct`. De afbeelding is `image_uris.normal`, bij een dubbelzijdige kaart `card_faces[0]`. Een dubbelzijdige kaart is ook op de naam van de voorkant te vinden. Digitale printings (Arena/MTGO) vallen weg.
+
+**Pokemon-matching** (`PokemonIndex`). Cardmarket heeft voor game 6 geen nummers en geen setnamen. Daarom:
+1. Zoek de set op: TCGdex-id of -naam, of een alias uit de mappingtabel `PokemonSetAliases` (bv. `N1` → `neo1`, uit te breiden via `Catalog:PokemonSetAliases`). Haal dan de kaart via TCGdex op set + genormaliseerd nummer (`69/111` → `69`; bij nieuwere sets ook `069`). Dat levert het Cardmarket idProduct.
+2. **Controle op de aanvallen.** TCGdex klopt niet altijd: Neo Genesis Totodile 80 én 81 wijzen allebei naar 274480 (`Totodile [Bite | Rage]`), terwijl 81 op Cardmarket 274481 is (`Totodile [Leer | Fury Swipes]`). De aanvallen tussen haken in de Cardmarket-naam moeten bij de aanvallen en abilities van TCGdex passen. Passen ze niet, dan geldt het product met dezelfde naam en de passende aanvallen in dezelfde expansion. Zijn dat er meerdere (een later toegevoegde variant), dan wint het laagste idProduct en komen de andere als kandidaat mee.
+3. Fallback: de kale naam (zonder `[...]`) in de productlijst. Als de expansion van de set al bekend is uit een eerdere TCGdex-treffer, wordt daarop gefilterd; anders komen alle printings als kandidaten terug.
+
+De afbeelding komt van TCGdex: `{image}/high.png`, zonder key.
+
+**Zoeken:** `GET /api/cards/search?q=&game=Magic|Pokemon` (standaard Magic) geeft maximaal 50 `CardSearchResult`s (`CardCandidate` + `PriceInfo`): eerst de exacte naam, dan namen die met de zoekterm beginnen, dan namen die hem bevatten. Bij Pokemon wordt ook in de aanvalsnamen gezocht. Zolang de catalogus nog laadt, is het antwoord 503.
+
+**Voorgestelde prijs** (`PriceCalculator`, zonder IO; `PriceService` haalt de price guide erbij):
+`basis × conditiefactor × taalfactor × 1st Edition-factor`, afgerond op 0,01 (`MidpointRounding.AwayFromZero`) en minimaal `Pricing:MinimumPrice` (0,02).
+- Basis: `trend`, anders `avg30`, anders `low`. Bij foil (Magic) of reverse holo (Pokemon; een gewone holo is een eigen product en gebruikt de gewone prijzen) eerst `trend-foil`/`-holo`, dan `avg30-` en `low-foil`/`-holo`. Zijn die er niet, dan de gewone prijzen. Een prijs van 0 telt als ontbrekend.
+- `Pricing:ConditionFactors`: MT 1,0 · NM 1,0 · EX 0,85 · GD 0,7 · LP 0,6 · PL 0,45 · PO 0,3.
+- `Pricing:LanguageFactors`: per taal, standaard 1,0 (Engels en Nederlands staan in appsettings).
+- `Pricing:FirstEditionFactor`: standaard 1,0.
+
+**Controle met echte data:** `dotnet run --project tools/CatalogCheck -- [cache-map]` downloadt (of hergebruikt) de cache en controleert Lightning Bolt (M10 #146 → idProduct 21192), Onix 69/111 Neo Genesis (→ 274469) en Totodile 81/111 Neo Genesis (→ 274481), telkens met een trendprijs. Bij succes is de exitcode 0.
+
 ## Architectuur
 
 - `src/CardScanner.App`: .NET MAUI, `net11.0-android` (Windows-target optioneel). MVVM met CommunityToolkit.Mvvm. Foto's maak je met `MediaPicker.CapturePhotoAsync` en verklein je vóór de upload (lange zijde ±1600 px, JPEG).
@@ -31,13 +72,13 @@ Persoonlijke tool om Magic: The Gathering-kaarten te scannen, te waarderen en kl
 - `src/CardScanner.Core`: gedeelde DTO's (ScanResult, CardCandidate, PriceInfo, QueueItem, enums Condition/Language/QueueStatus).
 - `src/CardScanner.Server`: ASP.NET Core minimal API.
   - `POST /api/scan` (multipart: `front`, optioneel `back`) geeft een ScanResult (kandidaten, conditie, onderbouwing, prijzen, voorgestelde prijs, scanId).
-  - `GET /api/cards/search?q=` geeft printings met prijzen (voor handmatig corrigeren).
+  - `GET /api/cards/search?q=&game=` geeft printings met prijzen (voor handmatig corrigeren; game = Magic of Pokemon).
   - `GET /api/queue?status=`, `POST /api/queue`, `PUT /api/queue/{id}` en `DELETE /api/queue/{id}`.
   - `POST /api/queue/{id}/posted` en `POST /api/queue/{id}/failed`.
   - `GET /api/photos/{id}` levert de opgeslagen foto's.
   - `GET /health`.
   - Claude via de Anthropic Messages API (vision). Het model is instelbaar (`Claude:Model`), standaard `claude-sonnet-5-5`. Gebruik gestructureerde JSON-output (tool use / JSON-schema) voor de herkenning.
-  - Een achtergrondtaak ververst de Scryfall bulk data en de price guide elke dag.
+  - Een achtergrondtaak ververst de Scryfall bulk data, de Cardmarket price guides en productlijsten (Magic en Pokemon) en de TCGdex-setlijst elke dag. Zie "Catalogus en prijzen".
 - `tools/cardmarket-poster/`: Node-script (CDP naar Edge) dat de queue post. Zie hieronder.
 - Tests: `tests/CardScanner.Tests` (xUnit) voor de prijsmatching, de conditiefactor en het parsen van Claude-JSON, met een gemockte Anthropic-client.
 

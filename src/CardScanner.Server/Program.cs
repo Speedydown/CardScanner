@@ -1,4 +1,5 @@
 using CardScanner.Core;
+using CardScanner.Server.Catalog;
 using CardScanner.Server.Configuration;
 using CardScanner.Server.Data;
 
@@ -14,6 +15,7 @@ builder.Configuration.AddCardScannerSecrets();
 builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection(StorageOptions.SectionName));
 builder.Services.ConfigureHttpJsonOptions(o => CardScannerJson.Configure(o.SerializerOptions));
 builder.Services.AddCardScannerDatabase(builder.Configuration);
+builder.Services.AddCardCatalog(builder.Configuration);
 
 var app = builder.Build();
 
@@ -24,6 +26,7 @@ if (app.Configuration.GetValue("Database:MigrateOnStartup", defaultValue: true))
 }
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapCardCatalogEndpoints();
 
 app.Run();
 

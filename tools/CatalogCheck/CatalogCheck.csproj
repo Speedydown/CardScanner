@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\CardScanner.Server\CardScanner.Server.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Zelfde EF-versie als de server (die krijgt 9.0.23 via EF Design, Pomelo vraagt 9.0.0). -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="9.0.23" />
+  </ItemGroup>
+
+</Project>

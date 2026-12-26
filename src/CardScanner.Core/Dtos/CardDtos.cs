@@ -76,3 +76,10 @@ public sealed class ScanResult
     public decimal? SuggestedPrice { get; set; }
     public List<string> PhotoUrls { get; set; } = [];
 }
+
+/// <summary>Een printing met prijzen, zoals <c>GET /api/cards/search</c> die teruggeeft.</summary>
+public sealed class CardSearchResult
+{
+    public CardCandidate Card { get; set; } = new();
+    public PriceInfo? Prices { get; set; }
+}

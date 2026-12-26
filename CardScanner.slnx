@@ -6,4 +6,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/CardScanner.Tests/CardScanner.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/CatalogCheck/CatalogCheck.csproj" />
+  </Folder>
 </Solution>
