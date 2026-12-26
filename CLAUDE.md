@@ -4,7 +4,7 @@ Scan Magic-kaarten met de telefoon. Claude herkent de kaart en de conditie, de p
 
 - `src/CardScanner.App`: .NET MAUI (net11.0-android).
 - `src/CardScanner.Core`: gedeelde DTO's.
-- `src/CardScanner.Server`: ASP.NET Core minimal API op `\\server`:5090. Werkt met MySQL 8 (`MySQL80`, 3306), database `cardscanner`.
+- `src/CardScanner.Server`: ASP.NET Core minimal API op `\\server`:5090. Werkt met MySQL 8 (`MySQL80`, 3306), database `cardscanner`. Server en Core zijn **net10.0**: server heeft een Atom D510 zonder SSE4.2, en .NET 11 en de native claude.exe (Bun) starten daar niet. Houd ze op net10 en de serverpakketten op 10.x.
 - `tools/cardmarket-poster`: Node CDP-script dat de queue naar Cardmarket post via een ingelogde Edge.
 
 ## Build
@@ -24,4 +24,4 @@ Scan Magic-kaarten met de telefoon. Claude herkent de kaart en de conditie, de p
 
 ## Regels
 - **Publieke repo: commit nooit secrets.** Dat geldt voor de DB-wachtwoorden, de Anthropic API key, het Claude OAuth-token en Cardmarket-gegevens. De server leest ze uit `appsettings.Production.json` (git-ignored) of uit de env vars `CARDSCANNER_DB` en `ANTHROPIC_API_KEY`.
-- Deploy self-contained win-x64 naar `C:\CardScanner\app` op server, als Windows-service op poort 5090.
+- Deploy self-contained win-x64 naar `C:\CardScanner\app` op server, als Windows-service op poort 5090: `.\deploy\Deploy-Server.ps1`. Claude Code op server (2.1.112 `cli.js` op Node): `.\deploy\Install-ClaudeCli.ps1`. Het token zet je met `Set-CardScannerSetting` (zie "Deploy" in `docs/SPEC.md`).

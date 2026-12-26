@@ -32,10 +32,16 @@ public static class CardScannerConfiguration
         string? userProfileDirectory,
         Func<string, string?> getEnvironmentVariable)
     {
-        // Vóór de standaard env-var/command-line-bronnen invoegen, zodat die (bv. Storage__PhotoPath) blijven winnen.
+        // Na appsettings*.json (en user secrets), maar vóór de standaard env-var/command-line-bronnen die daarna komen, zodat
+        // die (bv. Storage__PhotoPath) blijven winnen. Let op: WebApplicationBuilder begint met DOTNET_-/ASPNETCORE_-env-vars,
+        // dus niet vóór de eerste env-var-bron invoegen (dan zou appsettings.json het productiebestand overschrijven).
+        var afterFiles = builder.Sources
+            .Select((source, index) => (source, index))
+            .LastOrDefault(x => x.source is FileConfigurationSource, (null!, -1))
+            .index + 1;
         var insertAt = builder.Sources
             .Select((source, index) => (source, index))
-            .FirstOrDefault(x => x.source is EnvironmentVariablesConfigurationSource or CommandLineConfigurationSource,
+            .FirstOrDefault(x => x.index >= afterFiles && x.source is EnvironmentVariablesConfigurationSource or CommandLineConfigurationSource,
                 (null!, builder.Sources.Count))
             .index;
         foreach (var path in GetProductionFilePaths(appDirectory, userProfileDirectory))

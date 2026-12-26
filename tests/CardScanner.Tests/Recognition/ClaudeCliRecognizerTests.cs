@@ -164,6 +164,109 @@ public sealed class ClaudeCliRecognizerTests : IDisposable
     }
 
     [Fact]
+    public void Old_cli_without_safe_mode_gets_no_safe_mode_flag()
+    {
+        var safe = ClaudeCliRecognizer.BuildArguments("m");
+        Assert.Contains("--safe-mode", safe);
+        Assert.DoesNotContain("--setting-sources", safe);
+        var args = ClaudeCliRecognizer.BuildArguments("m", safeMode: false);
+        Assert.DoesNotContain("--safe-mode", args);
+        Assert.Equal("user", args[args.ToList().IndexOf("--setting-sources") + 1]);
+        Assert.Contains("--strict-mcp-config", args);
+        Assert.Contains("--no-session-persistence", args);
+    }
+
+    [Fact]
+    public void Environment_sets_home_config_dir_git_bash_and_removes_api_key_when_token()
+    {
+        var env = ClaudeCliRecognizer.BuildEnvironment(
+            new ClaudeOptions { HomePath = @"C:\CardScanner\claude-home", GitBashPath = @"C:\Program Files\Git\bin\bash.exe" },
+            "tok");
+
+        Assert.Equal(@"C:\CardScanner\claude-home", env["HOME"]);
+        Assert.Equal(@"C:\CardScanner\claude-home", env["USERPROFILE"]);
+        Assert.Equal(@"C:\CardScanner\claude-home\.claude", env["CLAUDE_CONFIG_DIR"]);
+        Assert.Equal(@"C:\Program Files\Git\bin\bash.exe", env["CLAUDE_CODE_GIT_BASH_PATH"]);
+        Assert.Equal("tok", env["CLAUDE_CODE_OAUTH_TOKEN"]);
+        Assert.Null(env["ANTHROPIC_API_KEY"]);
+        Assert.Equal("1", env["DISABLE_AUTOUPDATER"]);
+    }
+
+    [Fact]
+    public void Environment_without_home_or_token_leaves_profile_alone()
+    {
+        var env = ClaudeCliRecognizer.BuildEnvironment(new ClaudeOptions(), token: null);
+
+        Assert.False(env.ContainsKey("HOME"));
+        Assert.False(env.ContainsKey("USERPROFILE"));
+        Assert.False(env.ContainsKey("ANTHROPIC_API_KEY"));
+        Assert.False(env.ContainsKey("CLAUDE_CODE_OAUTH_TOKEN"));
+    }
+
+    [Fact]
+    public async Task Cli_js_runs_via_node_with_home_and_without_safe_mode()
+    {
+        var node = ClaudeCliRecognizer.ResolveNodePath(null);
+        if (node is null)
+        {
+            return; // geen node op deze machine
+        }
+
+        var cliJs = Path.Combine(_dir, "cli.js");
+        File.WriteAllText(cliJs, """
+            const fs = require('fs'), path = require('path'), dir = __dirname;
+            fs.writeFileSync(path.join(dir, 'js-args.json'), JSON.stringify(process.argv.slice(2)));
+            fs.writeFileSync(path.join(dir, 'js-env.json'), JSON.stringify({
+              home: process.env.HOME, profile: process.env.USERPROFILE, config: process.env.CLAUDE_CONFIG_DIR,
+              bash: process.env.CLAUDE_CODE_GIT_BASH_PATH, token: process.env.CLAUDE_CODE_OAUTH_TOKEN }));
+            fs.readFileSync(0);
+            process.stdout.write(fs.readFileSync(path.join(dir, 'out.json')));
+            """);
+        File.WriteAllText(Path.Combine(_dir, "out.json"), CliOutput(ClaudeResponseParserTests.OnixJson));
+        var home = Path.Combine(_dir, "home");
+        var recognizer = new ClaudeCliRecognizer(
+            Options.Create(new ClaudeOptions
+            {
+                CliPath = cliJs,
+                NodePath = node,
+                SafeMode = false,
+                HomePath = home,
+                GitBashPath = @"C:\Program Files\Git\bin\bash.exe",
+                WorkPath = _workRoot,
+                OAuthToken = "js-token",
+            }),
+            NullLogger<ClaudeCliRecognizer>.Instance);
+
+        var result = await recognizer.RecognizeAsync(ClaudeApiRecognizerTests.Jpeg, null, CancellationToken.None);
+
+        Assert.Equal("Onix", result.Name);
+        var args = System.Text.Json.JsonSerializer.Deserialize<string[]>(Read("js-args.json"))!;
+        Assert.Equal("-p", args[0]);
+        Assert.DoesNotContain("--safe-mode", args);
+        using var env = System.Text.Json.JsonDocument.Parse(Read("js-env.json"));
+        Assert.Equal(home, env.RootElement.GetProperty("home").GetString());
+        Assert.Equal(home, env.RootElement.GetProperty("profile").GetString());
+        Assert.Equal(Path.Combine(home, ".claude"), env.RootElement.GetProperty("config").GetString());
+        Assert.Equal("js-token", env.RootElement.GetProperty("token").GetString());
+    }
+
+    [Fact]
+    public async Task Cli_js_with_missing_node_throws_clear_exception()
+    {
+        var cliJs = Path.Combine(_dir, "cli.js");
+        File.WriteAllText(cliJs, "");
+        var recognizer = new ClaudeCliRecognizer(
+            Options.Create(new ClaudeOptions { CliPath = cliJs, NodePath = Path.Combine(_dir, "nonode.exe"), WorkPath = _workRoot }),
+            NullLogger<ClaudeCliRecognizer>.Instance);
+
+        var ex = await Assert.ThrowsAsync<ClaudeRecognitionException>(() =>
+            recognizer.RecognizeAsync(ClaudeApiRecognizerTests.Jpeg, null, CancellationToken.None));
+
+        Assert.Contains("Claude:NodePath", ex.Message);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_workRoot));
+    }
+
+    [Fact]
     public void Parses_real_cli_json_output()
     {
         // Ingekorte echte uitvoer van claude 2.1.352 (-p --output-format json).

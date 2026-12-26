@@ -83,7 +83,10 @@ De afbeelding komt van TCGdex: `{image}/high.png`, zonder key.
   - **Alleen het lokale netwerk:** een middleware laat alleen loopback en de private ranges toe (10/8, 172.16/12, 192.168/16, fe80::/10, fc00::/7). De rest krijgt een 403. De ranges zijn instelbaar via `Network:AllowedRanges` (CIDR; vervangt de standaard). Fouten komen als problem details.
   - Er is een logbestand per dag in `Logs:Path` (standaard `C:\CardScanner\logs`, 31 dagen bewaard). Een leeg pad betekent: geen logbestand.
   - Herkenning achter `ICardRecognizer` (`src/CardScanner.Server/Recognition`), keuze via `Claude:Mode` = `Cli` | `Api` (standaard `Cli`). Het model is instelbaar (`Claude:Model`), standaard `claude-sonnet-5-5`; time-out `Claude:TimeoutSeconds` (120).
-    - **Cli** (afspraak met Teake, gaat vóór de rest): Claude Code CLI headless (`claude -p --output-format json --tools Read --allowedTools Read(./**) --permission-mode dontAsk --safe-mode --strict-mcp-config --no-session-persistence`) met het long-lived OAuth-token van het abonnement (`claude setup-token`) in `Claude:OAuthToken` of de env var `CLAUDE_CODE_OAUTH_TOKEN`. Als er een token is, krijgt het proces geen `ANTHROPIC_API_KEY` mee (die zou voorgaan). De foto's gaan naar een tijdelijke werkmap (`Claude:WorkPath`, standaard %TEMP%\cardscanner-claude), die altijd wordt opgeruimd. Pad naar claude: `Claude:CliPath`, anders PATH en de bekende installatiepaden. Draait de service als LocalSystem, zet dan `Claude:CliPath`.
+    - **Cli** (afspraak met Teake, gaat vóór de rest): Claude Code CLI headless (`claude -p --output-format json --tools Read --allowedTools Read(./**) --permission-mode dontAsk --safe-mode --strict-mcp-config --no-session-persistence`) met het long-lived OAuth-token van het abonnement (`claude setup-token`) in `Claude:OAuthToken` of de env var `CLAUDE_CODE_OAUTH_TOKEN`. Als er een token is, krijgt het proces geen `ANTHROPIC_API_KEY` mee (die zou voorgaan). De foto's gaan naar een tijdelijke werkmap (`Claude:WorkPath`, standaard %TEMP%\cardscanner-claude), die altijd wordt opgeruimd. Pad naar claude: `Claude:CliPath`, anders PATH en de bekende installatiepaden. Draait de service als LocalSystem of een virtueel account, zet dan `Claude:CliPath`.
+      - Is `Claude:CliPath` een `cli.js`, dan start de server `node cli.js ...` (`Claude:NodePath`, anders node uit PATH). Dat is nodig op server: zie "Deploy".
+      - `Claude:SafeMode` (standaard true) geeft `--safe-mode` mee. Een oude CLI (2.1.112) kent die vlag niet: dan `false`, met een eigen `Claude:HomePath`.
+      - `Claude:HomePath` zet voor het claude-proces `HOME`, `USERPROFILE` en `CLAUDE_CONFIG_DIR` (= `{HomePath}\.claude`). `Claude:GitBashPath` zet `CLAUDE_CODE_GIT_BASH_PATH`. Het proces krijgt altijd `DISABLE_AUTOUPDATER=1`.
     - **Api**: Anthropic Messages API (`anthropic-version: 2026-10-21`) met beide foto's als base64 en gestructureerde output via één tool `record_card` (`strict: true`, `tool_choice: auto`; geforceerde tool-keuze geeft op de huidige modellen een 400). Key in `Anthropic:ApiKey`/`ANTHROPIC_API_KEY` (of `Claude:ApiKey`). Server-side fallbacks bij een weigering (`Claude:UseFallbacks`).
     - Beide gebruiken dezelfde prompt en hetzelfde schema (`RecognitionPrompt`) en dezelfde parser (`ClaudeResponseParser`: JSON ook in een json-codeblok of met tekst eromheen, en varianten als "Near Mint" → NM). De ruwe JSON staat in `RecognitionResult.RawJson` (niet in de API-JSON) en gaat via `scan.ApplyRecognition(...)` naar `Scans.RawClaudeJson`.
     - Live test: `CARDSCANNER_LIVE_CLAUDE=Cli` (of `Api`) en de testfoto's in `testdata/local/` (git-ignored): `dotnet test --filter FullyQualifiedName~LiveClaudeRecognitionTests`.
@@ -97,7 +100,7 @@ De afbeelding komt van TCGdex: `{image}/high.png`, zonder key.
 - Tabellen (EF Core migrations, Pomelo MySQL):
   - `Scans`: id, tijd, fotopaden, ruwe Claude-JSON, gekozen kandidaat.
   - `QueueItems`: id, scanId, idProduct, naam, set, collector number, taal, foil, conditie, aantal, prijs, opmerking, status, postedAt, foutmelding en de prijssnapshot (trend/low/avg30).
-- Foto's staan op disk op server (`C:\CardScanner\photos` of een grotere schijf). In de database staat alleen het pad.
+- Foto's staan op disk op server in `E:\CardScanner\photos\yyyy\MM` (E: heeft de meeste ruimte; `Storage:PhotoPath`). In de database staat alleen het pad.
 
 ## Secrets (nooit in git; de repo is publiek)
 
@@ -106,8 +109,31 @@ De afbeelding komt van TCGdex: `{image}/high.png`, zonder key.
 
 ## Deploy
 
-- `server` heeft alleen oudere ASP.NET-runtimes. Publiceer daarom **self-contained win-x64** naar `C:\CardScanner\app` en draai het als Windows-service op poort **5090**. Open de firewall voor TCP 5090. Poort 5080 is al bezet door FieroParts.
+- `server` heeft alleen oudere ASP.NET-runtimes. Publiceer daarom **self-contained win-x64** naar `C:\CardScanner\app` en draai het als Windows-service op poort **5090**. Poort 5080 is al bezet door FieroParts.
 - Toegang tot server gaat via PS Remoting (`Invoke-Command -ComputerName server {...}`).
+- **Hardware van server (gecontroleerd 26-12-2026):** Windows 10 Enterprise 1809 (17763), Intel Atom D510 (2 cores, **geen SSE4.1/SSE4.2/POPCNT**), 2 GB RAM, LAN-IP 192.168.1.111/24. Gevolgen:
+  - **.NET 11 start daar niet** ("The current CPU is missing one or more of the following instruction sets: ... SSE4.2, POPCNT"). Daarom zijn `CardScanner.Server` en `CardScanner.Core` **net10.0** (LTS; draait wel). De app (`net11.0-android`), de tests en `tools/CatalogCheck` blijven net11. Pakketten van de server: `Microsoft.Extensions.Hosting.WindowsServices` 10.0.x en `Serilog.AspNetCore` 10.0.0 (11.x trekt System.Text.Json 11.0.0 met bekende kwetsbaarheden binnen).
+  - **De native Claude Code start niet** ("this CPU is missing SSE4.2 support, which Bun requires"). Dat geldt voor de officiële installer en voor het npm-pakket vanaf 2.1.113. Daarom draait op server **Claude Code 2.1.112 (`cli.js`, de laatste npm-versie met cli.js) op Node 24** (portable zip). `claude-sonnet-5-5` werkt daarmee. Opstarten kost ±30 s; een herkenning duurt 17–37 s.
+  - De catalogus laden duurt ±55 s (op de dev-pc ±5 s). De service gebruikt ±300 MB; er blijft ±150 MB RAM vrij.
+- `deploy\Deploy-Server.ps1` (herhaalbaar, geen secrets): `dotnet publish` (Release, win-x64, self-contained) → kopie via een PS Remoting-sessie naar `C:\CardScanner\app.new` → service stoppen → robocopy /MIR naar `C:\CardScanner\app` (het productiebestand en logs blijven staan) → de vaste instellingen samenvoegen in `C:\CardScanner\appsettings.Production.json` (bestaande sleutels, zoals de connectionstring en het token, blijven staan) → mappen en rechten → service → firewall → start → controle `GET http://server:5090/health` = 200.
+  - Service `CardScanner` (weergavenaam "CardScanner API"): automatisch starten, herstart bij een fout na 5 s, 15 s en 60 s. Draait als virtueel account `NT SERVICE\CardScanner`.
+  - Mappen: `C:\CardScanner\{app,logs,cache,work,claude-home}` en `E:\CardScanner\photos`. Het service-account mag schrijven in logs, cache, work, claude-home en de foto's, en lezen in app, `claude` en `node`.
+  - Firewallregel `CardScanner 5090`: inbound TCP 5090, **RemoteAddress LocalSubnet**. Daarnaast filtert de app zelf op private ranges.
+  - De vaste instellingen staan in `Get-CardScannerServerSettings`: `Storage:PhotoPath` = `E:\CardScanner\photos`, `Storage:CachePath`, `Logs:Path`, `Claude:CliPath` = `C:\CardScanner\claude\cli.js`, `Claude:NodePath` = `C:\CardScanner\node\node.exe`, `Claude:SafeMode` = false, `Claude:HomePath` = `C:\CardScanner\claude-home`, `Claude:WorkPath` = `C:\CardScanner\work`, `Claude:GitBashPath` = `C:\Program Files\Git\bin\bash.exe` (Git for Windows stond er al) en `Claude:TimeoutSeconds` = 300.
+- `deploy\Install-ClaudeCli.ps1` downloadt op de dev-pc Node (zip) en `@anthropic-ai/claude-code@2.1.112` (`npm pack`), zet ze in `C:\CardScanner\node` en `C:\CardScanner\claude` op server en controleert `node cli.js --version`. Het kopiëren van de Node-map via PS Remoting duurt ±10 minuten.
+- Het token (een secret) zet je zo, zonder het te tonen: `. .\deploy\Deploy-Server.ps1; Set-CardScannerSetting -Values @{ 'Claude:OAuthToken' = $token; 'Claude:Mode' = 'Cli' } -Restart`.
+- **Volgorde van de configuratie:** de productiebestanden komen ná `appsettings*.json` en vóór de env vars en command line die daarna komen. (Eerder kwamen ze vóór de eerste env-var-bron, en bij `WebApplicationBuilder` is dat de `DOTNET_`-bron helemaal vooraan. Daardoor overschreef `"CliPath": ""` uit appsettings.json het pad van de server.)
+
+### End-to-end-verificatie (26-12-2026)
+
+- `GET http://server:5090/health` vanaf de dev-pc: 200, `status: ok`, database bereikbaar, catalogus geladen, `claude.mode: Cli`.
+- `POST /api/scan` (alleen voorkant):
+  - Onix: Pokemon, Neo Genesis (neo1) 69/111, 1st Edition, EX met onderbouwing, idProduct **274469**, trend € 1,09, voorgesteld € 0,93 (× 0,85).
+  - Totodile: neo1 81/111, 1st Edition, EX, idProduct **274481**. De aanvalscontrole corrigeert TCGdex; 547261 komt als kandidaat mee.
+  - Lightning Bolt (Scryfall-afbeelding M10 #146): Magic, NM, idProduct **21192**, voorgesteld € 1,34.
+  - De foto's staan in `E:\CardScanner\photos\2026\12\{scanId}_front.*`. De rijen in `scans` hebben `SelectedIdProduct` en `RawClaudeJson`.
+- Android (lokale google_apis-emulator, API 35; de memory-pc's waren offline), server-URL `http://192.168.1.111:5090`. Verbinding testen → Scan (galerij) → Herkennen (±23 s) → Resultaat met prijzen → prijs/conditie aangepast → In wachtrij zetten → Wachtrij toont het juiste totaal. Dezelfde kaart nog eens → één rij met aantal 2. Bewerken (prijs 1.50) → totaal € 3,00. Totodile met conditie GD (voorgesteld € 0,88) → verwijderd. Daarna is het test-item via `DELETE /api/queue/3` opgeruimd; de queue is leeg.
+- Bekend punt: het prijsveld gebruikt `Keyboard="Numeric"`. Android laat daar alleen het decimaalteken van de telefoon-locale toe. Op de en-US-emulator werd een getypte komma weggefilterd ("1,50" → 150). Op een Nederlandse telefoon is de komma het decimaalteken.
 
 ## Posten naar Cardmarket (tools/cardmarket-poster)
 

@@ -84,6 +84,44 @@ public sealed class CardScannerConfigurationTests : IDisposable
     }
 
     [Fact]
+    public void Production_file_wins_over_appsettings_json_with_web_builder_source_order()
+    {
+        // WebApplicationBuilder: DOTNET_-env-vars, appsettings.json, env vars, command line. Regressie: het productiebestand
+        // kwam vóór de eerste env-var-bron, zodat "CliPath": "" uit appsettings.json het pad van de server overschreef.
+        WriteServerFile("""{"Claude":{"CliPath":"C:\\CardScanner\\claude\\cli.js"}}""");
+        var appsettings = Path.Combine(_appDir, "appsettings.json");
+        File.WriteAllText(appsettings, """{"Claude":{"CliPath":"","Mode":"Cli"}}""");
+
+        var config = new ConfigurationBuilder()
+            .AddEnvironmentVariables("DOTNET_")
+            .AddJsonFile(appsettings, optional: false)
+            .AddEnvironmentVariables("CARDSCANNER_TEST_UNUSED_")
+            .AddCommandLine(["--Other=from-args"])
+            .AddCardScannerSecrets(_appDir, _profileDir, _ => null)
+            .Build();
+
+        Assert.Equal(@"C:\CardScanner\claude\cli.js", config["Claude:CliPath"]);
+        Assert.Equal("Cli", config["Claude:Mode"]);
+        Assert.Equal("from-args", config["Other"]);
+    }
+
+    [Fact]
+    public void Production_file_wins_in_the_real_web_application_builder()
+    {
+        WriteServerFile("""{"Claude":{"CliPath":"from-production-file"}}""");
+        File.WriteAllText(Path.Combine(_appDir, "appsettings.json"), """{"Claude":{"CliPath":""}}""");
+
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder(new Microsoft.AspNetCore.Builder.WebApplicationOptions
+        {
+            ContentRootPath = _appDir,
+            EnvironmentName = "Production",
+        });
+        builder.Configuration.AddCardScannerSecrets(_appDir, _profileDir, _ => null);
+
+        Assert.Equal("from-production-file", builder.Configuration["Claude:CliPath"]);
+    }
+
+    [Fact]
     public void Missing_files_and_env_give_no_connection_string()
     {
         Assert.Null(Build().GetConnectionString("CardScanner"));

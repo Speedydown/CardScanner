@@ -47,20 +47,73 @@ public sealed class ClaudeCliRecognizer(IOptions<ClaudeOptions> options, ILogger
     }
 
     /// <summary>De argumenten voor <c>claude</c>; de prompt gaat via stdin.</summary>
-    internal static IReadOnlyList<string> BuildArguments(string model) =>
-    [
-        "-p",
-        "--output-format", "json",
-        "--model", model,
-        // Alleen de Read-tool, en alleen binnen de werkmap; al het andere wordt zonder prompt geweigerd.
-        "--tools", "Read",
-        "--allowedTools", "Read(./**)",
-        "--permission-mode", "dontAsk",
+    internal static IReadOnlyList<string> BuildArguments(string model, bool safeMode = true)
+    {
+        List<string> args =
+        [
+            "-p",
+            "--output-format", "json",
+            "--model", model,
+            // Alleen de Read-tool, en alleen binnen de werkmap; al het andere wordt zonder prompt geweigerd.
+            "--tools", "Read",
+            "--allowedTools", "Read(./**)",
+            "--permission-mode", "dontAsk",
+        ];
+
         // Geen CLAUDE.md, hooks, plugins of MCP-servers van de gebruiker op de server; geen sessiebestanden.
-        "--safe-mode",
-        "--strict-mcp-config",
-        "--no-session-persistence",
-    ];
+        // Een oude CLI (cli.js t/m 2.1.112) kent --safe-mode niet: dan Claude:SafeMode=false en een eigen Claude:HomePath.
+        if (safeMode)
+        {
+            args.Add("--safe-mode");
+        }
+        else
+        {
+            // Wel bij de oude CLI: alleen de user-instellingen (uit de eigen HomePath), geen project-/local-settings (hooks)
+            // uit de werkmap of de mappen erboven.
+            args.Add("--setting-sources");
+            args.Add("user");
+        }
+
+        args.Add("--strict-mcp-config");
+        args.Add("--no-session-persistence");
+        return args;
+    }
+
+    /// <summary>
+    /// De omgevingsvariabelen die de recognizer voor het claude-proces zet (null = weghalen). Het token gaat alleen via de
+    /// omgeving, nooit via de argumenten.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, string?> BuildEnvironment(ClaudeOptions options, string? token)
+    {
+        var env = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            // Een kopie op een vaste plek (C:\CardScanner\claude) mag zichzelf niet bijwerken.
+            ["DISABLE_AUTOUPDATER"] = "1",
+        };
+
+        if (!string.IsNullOrWhiteSpace(token))
+        {
+            env[ClaudeOptions.OAuthTokenEnvVar] = token;
+            // Een API key gaat bij de CLI vóór het OAuth-token: weghalen, zodat het abonnement gebruikt wordt.
+            env[CardScannerConfiguration.AnthropicApiKeyEnvVar] = null;
+            env["ANTHROPIC_AUTH_TOKEN"] = null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.HomePath))
+        {
+            var home = Path.GetFullPath(options.HomePath);
+            env["HOME"] = home;
+            env["USERPROFILE"] = home;
+            env["CLAUDE_CONFIG_DIR"] = Path.Combine(home, ".claude");
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.GitBashPath))
+        {
+            env["CLAUDE_CODE_GIT_BASH_PATH"] = options.GitBashPath;
+        }
+
+        return env;
+    }
 
     /// <summary>Leest de JSON-uitvoer van <c>claude -p --output-format json</c> en parset het veld <c>result</c>.</summary>
     internal static RecognitionResult ParseCliOutput(string stdout)
@@ -102,13 +155,20 @@ public sealed class ClaudeCliRecognizer(IOptions<ClaudeOptions> options, ILogger
             StandardErrorEncoding = Encoding.UTF8,
         };
 
-        // Een npm-installatie is claude.cmd; die moet via cmd.exe.
-        if (Path.GetExtension(cliPath).Equals(".cmd", StringComparison.OrdinalIgnoreCase)
-            || Path.GetExtension(cliPath).Equals(".bat", StringComparison.OrdinalIgnoreCase))
+        var extension = Path.GetExtension(cliPath);
+        if (extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase) || extension.Equals(".bat", StringComparison.OrdinalIgnoreCase))
         {
+            // Een oude npm-installatie is claude.cmd; die moet via cmd.exe.
             psi.FileName = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe";
             psi.ArgumentList.Add("/d");
             psi.ArgumentList.Add("/c");
+            psi.ArgumentList.Add(cliPath);
+        }
+        else if (extension.Equals(".js", StringComparison.OrdinalIgnoreCase))
+        {
+            // cli.js uit het npm-pakket (t/m 2.1.112) draait op Node, ook op een CPU zonder SSE4.2.
+            psi.FileName = ResolveNodePath(_options.NodePath)
+                ?? throw new ClaudeRecognitionException("node niet gevonden voor cli.js. Zet Claude:NodePath of installeer Node.");
             psi.ArgumentList.Add(cliPath);
         }
         else
@@ -116,7 +176,7 @@ public sealed class ClaudeCliRecognizer(IOptions<ClaudeOptions> options, ILogger
             psi.FileName = cliPath;
         }
 
-        foreach (var arg in BuildArguments(_options.Model))
+        foreach (var arg in BuildArguments(_options.Model, _options.SafeMode))
         {
             psi.ArgumentList.Add(arg);
         }
@@ -124,12 +184,16 @@ public sealed class ClaudeCliRecognizer(IOptions<ClaudeOptions> options, ILogger
         var token = string.IsNullOrWhiteSpace(_options.OAuthToken)
             ? Environment.GetEnvironmentVariable(ClaudeOptions.OAuthTokenEnvVar)
             : _options.OAuthToken;
-        if (!string.IsNullOrWhiteSpace(token))
+        foreach (var (name, value) in BuildEnvironment(_options, token))
         {
-            psi.Environment[ClaudeOptions.OAuthTokenEnvVar] = token;
-            // Een API key gaat bij de CLI vóór het OAuth-token: weghalen, zodat het abonnement gebruikt wordt.
-            psi.Environment.Remove(CardScannerConfiguration.AnthropicApiKeyEnvVar);
-            psi.Environment.Remove("ANTHROPIC_AUTH_TOKEN");
+            if (value is null)
+            {
+                psi.Environment.Remove(name);
+            }
+            else
+            {
+                psi.Environment[name] = value;
+            }
         }
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Max(1, _options.TimeoutSeconds)));
@@ -216,6 +280,35 @@ public sealed class ClaudeCliRecognizer(IOptions<ClaudeOptions> options, ILogger
                 {
                     return candidate;
                 }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Het pad naar node: de instelling (moet bestaan), anders node(.exe) uit PATH. Null als hij nergens staat.</summary>
+    internal static string? ResolveNodePath(string? configured)
+    {
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            return File.Exists(configured) ? Path.GetFullPath(configured) : null;
+        }
+
+        var name = OperatingSystem.IsWindows() ? "node.exe" : "node";
+        foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? "")
+                     .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            try
+            {
+                var candidate = Path.Combine(directory, name);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+            catch (ArgumentException)
+            {
+                // ongeldig PATH-element
             }
         }
 

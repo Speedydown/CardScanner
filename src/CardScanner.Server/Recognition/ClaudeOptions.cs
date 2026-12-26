@@ -26,6 +26,27 @@ public sealed class ClaudeOptions
     /// <summary>Pad naar claude(.exe/.cmd). Leeg: zoek in PATH en de bekende installatiepaden.</summary>
     public string? CliPath { get; set; }
 
+    /// <summary>
+    /// Pad naar node.exe, alleen gebruikt als <see cref="CliPath"/> een <c>cli.js</c> is (npm-pakket t/m 2.1.112, voor CPU's
+    /// zonder SSE4.2 waarop de native claude.exe niet start). Leeg: node uit PATH.
+    /// </summary>
+    public string? NodePath { get; set; }
+
+    /// <summary>
+    /// Geeft <c>--safe-mode</c> mee (geen CLAUDE.md, hooks, plugins of MCP van de gebruiker). Zet op false voor een oude CLI
+    /// die de vlag niet kent; gebruik dan een eigen <see cref="HomePath"/> zonder gebruikersconfig.
+    /// </summary>
+    public bool SafeMode { get; set; } = true;
+
+    /// <summary>
+    /// Home-map voor het claude-proces (HOME, USERPROFILE en CLAUDE_CONFIG_DIR = {HomePath}\.claude). Nodig als de service
+    /// als LocalSystem of een virtueel account draait. Leeg: de omgeving van de server.
+    /// </summary>
+    public string? HomePath { get; set; }
+
+    /// <summary>Pad naar Git Bash (bash.exe) voor Claude Code op Windows (CLAUDE_CODE_GIT_BASH_PATH). Leeg: claude zoekt zelf.</summary>
+    public string? GitBashPath { get; set; }
+
     /// <summary>Long-lived token uit <c>claude setup-token</c>. Leeg: de env var CLAUDE_CODE_OAUTH_TOKEN (als die er is).</summary>
     public string? OAuthToken { get; set; }
 
