@@ -2,6 +2,7 @@ using CardScanner.App.Services;
 using CardScanner.App.ViewModels;
 using CardScanner.Core;
 using CommunityToolkit.Mvvm.Messaging;
+using NSubstitute;
 
 namespace CardScanner.Tests.App;
 
@@ -405,6 +406,152 @@ public sealed class AppViewModelTests : IDisposable
         Assert.Equal(ScanJobStatus.Done, job.Status);
         Assert.Null(job.Error);
     });
+
+    // ---- Scanwachtrij terwijl de camera openstaat (app op de achtergrond) ----
+
+    /// <summary>
+    /// De echte API, maar met een netwerkfout (zoals de client die maakt van een HttpRequestException) bij de aanroepen
+    /// waarvoor <paramref name="fail"/> true geeft. De fout komt pas na een Task.Yield, zoals bij een echte HTTP-aanroep.
+    /// </summary>
+    private ICardScannerApi FlakyApi(Func<int, bool> fail, Func<ApiException>? error = null)
+    {
+        error ??= () => new ApiException("De server is niet bereikbaar.", inner: new HttpRequestException("network down"));
+        var calls = 0;
+        var api = Substitute.For<ICardScannerApi>();
+        api.ScanAsync(default!, default, default, default).ReturnsForAnyArgs(async ci =>
+        {
+            await Task.Yield();
+            if (fail(++calls))
+            {
+                throw error();
+            }
+
+            return await _app.Api.ScanAsync(ci.ArgAt<byte[]>(0), ci.ArgAt<byte[]?>(1), ci.ArgAt<Game?>(2));
+        });
+        return api;
+    }
+
+    private static PhotoFile Photo(string name = "a") => new($"/cache/{name}.jpg", FakePhotos.Jpeg);
+
+    [Fact]
+    public void Connection_error_while_in_the_background_is_retried_automatically_after_resuming() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var work = new FakeBackgroundWork();
+        var queue = new ScanQueue(FlakyApi(call => call == 1), _app.Messenger, work);
+
+        queue.EnterBackground(); // camera open
+        var job = queue.Add(Photo(), 2, null);
+        var second = queue.Add(Photo("b"), 1, null);
+        await queue.Idle;
+
+        // Niet Mislukt: terug naar Wachten tot de app weer actief is; de volgende foto ging wel gewoon door.
+        Assert.Equal(ScanJobStatus.Waiting, job.Status);
+        Assert.Equal(1, job.ConnectionRetries);
+        Assert.Null(job.Error);
+        Assert.Contains("opnieuw geprobeerd", job.StatusText);
+        Assert.Equal(ScanJobStatus.Done, second.Status);
+        Assert.Equal(0, queue.FailedCount);
+        Assert.Equal(0, work.Updates.Last()); // niets dat nu kan lopen: de foreground service stopt
+        var calls = _app.Factory.Recognizer.Calls;
+
+        queue.ReturnToForeground();
+        await queue.Idle;
+
+        Assert.Equal(ScanJobStatus.Done, job.Status);
+        Assert.Equal("Lightning Bolt", job.Title);
+        Assert.Equal(calls + 1, _app.Factory.Recognizer.Calls);
+        // 1 foto, 2 erbij, 1 uitgesteld, de tweede klaar; na hervatten weer 1 en dan klaar.
+        Assert.Equal([1, 2, 1, 0, 1, 0], work.Updates);
+    });
+
+    [Fact]
+    public void Timeout_in_the_background_is_not_retried_automatically() => UiThread.Run(async () =>
+    {
+        // Bij een time-out is de server waarschijnlijk nog met Claude bezig: niet nog eens dezelfde foto sturen.
+        var queue = new ScanQueue(
+            FlakyApi(_ => true, () => new ApiException("De server gaf binnen 180 seconden geen antwoord.", inner: new TaskCanceledException())),
+            _app.Messenger);
+
+        queue.EnterBackground();
+        var job = queue.Add(Photo(), 1, null);
+        await queue.Idle;
+
+        Assert.Equal(ScanJobStatus.Failed, job.Status);
+        Assert.Equal(0, job.ConnectionRetries);
+    });
+
+    [Fact]
+    public void Connection_error_after_going_to_the_background_mid_recognition_is_retried_at_most_max_times() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var queue = new ScanQueue(FlakyApi(_ => true), _app.Messenger);
+
+        // De herkenning start op de voorgrond; de camera gaat open voordat de server antwoordt.
+        var job = queue.Add(Photo(), 1, null);
+        for (var attempt = 1; attempt <= ScanQueue.MaxConnectionRetries; attempt++)
+        {
+            queue.EnterBackground();
+            await queue.Idle;
+            Assert.Equal(ScanJobStatus.Waiting, job.Status);
+            Assert.Equal(attempt, job.ConnectionRetries);
+
+            queue.ReturnToForeground(); // start de volgende poging meteen
+            Assert.Equal(ScanJobStatus.Recognizing, job.Status);
+        }
+
+        queue.EnterBackground();
+        await queue.Idle;
+
+        Assert.Equal(ScanJobStatus.Failed, job.Status);
+        Assert.Equal("De server is niet bereikbaar.", job.Error);
+        Assert.Equal(1, queue.FailedCount);
+
+        // Handmatig opnieuw proberen begint weer bij nul.
+        queue.ReturnToForeground();
+        queue.Retry(job);
+        Assert.Equal(0, job.ConnectionRetries);
+        await queue.Idle;
+        Assert.Equal(ScanJobStatus.Failed, job.Status); // op de voorgrond: meteen Mislukt
+    });
+
+    [Fact]
+    public void Connection_error_in_the_foreground_still_fails_right_away() => UiThread.Run(async () =>
+    {
+        var queue = new ScanQueue(FlakyApi(_ => true), _app.Messenger);
+        var job = queue.Add(Photo(), 1, null);
+        await queue.Idle;
+
+        Assert.Equal(ScanJobStatus.Failed, job.Status);
+        Assert.Equal(0, job.ConnectionRetries);
+    });
+
+    [Fact]
+    public void Real_server_error_in_the_background_stays_failed_after_resuming() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        _app.Factory.Recognizer.Fail = true;
+        var queue = _app.ScanQueue;
+
+        queue.EnterBackground();
+        var job = queue.Add(Photo(), 1, null);
+        await queue.Idle;
+        var calls = _app.Factory.Recognizer.Calls;
+
+        queue.ReturnToForeground();
+        await queue.Idle;
+
+        Assert.Equal(ScanJobStatus.Failed, job.Status);
+        Assert.Contains("De kaart kon niet worden herkend", job.Error);
+        Assert.Equal(0, job.ConnectionRetries);
+        Assert.Equal(calls, _app.Factory.Recognizer.Calls); // geen automatische nieuwe poging
+    });
+
+    [Theory]
+    [InlineData(1, "CardScanner herkent 1 kaart")]
+    [InlineData(3, "CardScanner herkent 3 kaarten")]
+    public void Foreground_service_notification_counts_the_cards(int pending, string expected) =>
+        Assert.Equal(expected, Formatting.RecognizingNotice(pending));
 
     [Fact]
     public void Removing_a_recognized_photo_asks_first() => UiThread.Run(async () =>

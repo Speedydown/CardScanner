@@ -30,6 +30,7 @@ public static class MauiProgram
 		services.AddSingleton<IDialogService, ShellDialogService>();
 		services.AddSingleton<INavigationService, ShellNavigationService>();
 		services.AddSingleton<IPhotoService, AndroidPhotoService>();
+		services.AddSingleton<IBackgroundWork, AndroidBackgroundWork>(); // foreground service voor de scanwachtrij
 		services.AddSingleton<IMessenger>(WeakReferenceMessenger.Default);
 		// Time-out 180 s: Claude kan tientallen seconden nodig hebben.
 		services.AddSingleton(_ => CardScannerApiClient.CreateHttpClient());

@@ -21,6 +21,11 @@
 	<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
 	<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
+	<!-- Scanwachtrij: foreground service (dataSync) zolang Claude herkent, ook terwijl de camera open is. -->
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
 	<queries>
 		<intent>
 			<action android:name="android.media.action.IMAGE_CAPTURE" />

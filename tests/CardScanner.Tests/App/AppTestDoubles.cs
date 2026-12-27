@@ -97,6 +97,13 @@ public sealed class FakePhotos : IPhotoService
     }
 }
 
+/// <summary>Legt vast welk aantal de scanwachtrij aan de foreground service doorgeeft.</summary>
+public sealed class FakeBackgroundWork : IBackgroundWork
+{
+    public List<int> Updates { get; } = [];
+
+    public void Update(int pending) => Updates.Add(pending);
+}
 /// <summary>De app-viewmodels met de echte API-client tegen de echte server (in-process, SQLite, nep-recognizer).</summary>
 public sealed class AppHarness : IDisposable
 {

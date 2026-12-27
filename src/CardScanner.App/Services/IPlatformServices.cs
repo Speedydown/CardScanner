@@ -48,3 +48,13 @@ public interface IPhotoService
 
 /// <summary>Geen toestemming voor camera of foto's (de platformcode vertaalt de MAUI-fout hiernaar).</summary>
 public sealed class PhotoPermissionException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>
+/// Houdt het werk van de scanwachtrij in leven als de app op de achtergrond staat (bijvoorbeeld terwijl de camera open
+/// is). Op Android een foreground service met een melding; in tests en zonder platform doet het niets.
+/// </summary>
+public interface IBackgroundWork
+{
+    /// <summary>Het aantal foto's dat nog wacht of herkend wordt; bij 0 stopt het achtergrondwerk.</summary>
+    void Update(int pending);
+}

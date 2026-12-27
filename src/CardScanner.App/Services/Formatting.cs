@@ -13,6 +13,10 @@ public static class Formatting
     public static string Money(decimal? value) =>
         value is { } v ? "€ " + v.ToString("0.00", Dutch) : "–";
 
+    /// <summary>De tekst van de melding zolang de scanwachtrij op de achtergrond werkt.</summary>
+    public static string RecognizingNotice(int pending) =>
+        pending == 1 ? "CardScanner herkent 1 kaart" : $"CardScanner herkent {pending} kaarten";
+
     /// <summary>Een prijs zonder valutateken voor een invoerveld, bv. "1,23".</summary>
     public static string PriceInput(decimal value) => value.ToString("0.00", Dutch);
 

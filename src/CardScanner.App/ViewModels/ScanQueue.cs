@@ -43,6 +43,14 @@ public sealed partial class ScanJob(int number, PhotoFile photo, int quantity, G
     [NotifyPropertyChangedFor(nameof(StatusText))]
     public partial string? Error { get; internal set; }
 
+    /// <summary>
+    /// Hoe vaak de herkenning is uitgesteld omdat de verbinding wegviel terwijl de app op de achtergrond stond (camera
+    /// open, scherm uit). Zulke foto's wachten tot de app weer actief is.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
+    public partial int ConnectionRetries { get; internal set; }
+
     public bool IsRecognizing => Status == ScanJobStatus.Recognizing;
     public bool IsDone => Status == ScanJobStatus.Done;
     public string? Thumbnail => Photo.LocalPath;
@@ -73,6 +81,7 @@ public sealed partial class ScanJob(int number, PhotoFile photo, int quantity, G
 
     public string StatusText => Status switch
     {
+        ScanJobStatus.Waiting when ConnectionRetries > 0 => "Verbinding viel weg op de achtergrond: wordt opnieuw geprobeerd als de app weer open is",
         ScanJobStatus.Waiting => "Wacht op herkenning",
         ScanJobStatus.Recognizing => "Claude herkent de kaart…",
         ScanJobStatus.Done => "Klaar: tik om te bekijken",
@@ -86,18 +95,61 @@ public sealed partial class ScanJob(int number, PhotoFile photo, int quantity, G
 /// server (Claude) herkend, zodat je meteen de volgende foto kunt maken. De resultaten bekijk je later en zet je dan
 /// in de wachtrij op de server; een opgeslagen scan verdwijnt hier vanzelf (via <see cref="ScannedCardQueuedMessage"/>).
 /// De lijst staat alleen in het geheugen.
+/// <para>
+/// Terwijl de camera openstaat staat de app op de achtergrond. Dan houdt <see cref="IBackgroundWork"/> (op Android een
+/// foreground service) het werk in leven, en een netwerkfout in die periode telt niet als mislukt: de foto gaat
+/// terug naar Wachten en wordt opnieuw geprobeerd zodra de app weer actief is (<see cref="ReturnToForeground"/>), hooguit
+/// <see cref="MaxConnectionRetries"/> keer.
+/// </para>
 /// </summary>
 public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCardQueuedMessage>
 {
+    /// <summary>Zo vaak wordt een foto na een verbindingsfout op de achtergrond automatisch opnieuw geprobeerd.</summary>
+    public const int MaxConnectionRetries = 3;
+
     private readonly ICardScannerApi _api;
+    private readonly IBackgroundWork? _backgroundWork;
     private readonly SemaphoreSlim _server = new(1, 1);
     private bool _processing;
     private int _lastNumber;
+    private int _lastPending;
 
-    public ScanQueue(ICardScannerApi api, IMessenger messenger)
+    // True als de app tijdens de lopende herkenning (even) op de achtergrond stond.
+    private bool _backgroundDuringCurrent;
+
+    public ScanQueue(ICardScannerApi api, IMessenger messenger, IBackgroundWork? backgroundWork = null)
     {
         _api = api;
+        _backgroundWork = backgroundWork;
         messenger.Register(this);
+    }
+
+    /// <summary>True terwijl de app niet zichtbaar is (camera open, andere app, scherm uit).</summary>
+    public bool IsInBackground { get; private set; }
+
+    /// <summary>De app gaat naar de achtergrond (Android: onStop, bv. omdat de camera opengaat).</summary>
+    public void EnterBackground()
+    {
+        IsInBackground = true;
+        if (Jobs.Any(j => j.Status == ScanJobStatus.Recognizing))
+        {
+            _backgroundDuringCurrent = true;
+        }
+
+        Changed(); // uitgestelde foto's houden de foreground service niet in leven
+    }
+
+    /// <summary>De app is weer actief: foto's die door een verbindingsfout op de achtergrond wachten gaan nu opnieuw.</summary>
+    public void ReturnToForeground()
+    {
+        if (!IsInBackground)
+        {
+            return;
+        }
+
+        IsInBackground = false;
+        Changed();
+        EnsureProcessing();
     }
 
     public ObservableCollection<ScanJob> Jobs { get; } = [];
@@ -143,6 +195,7 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
         }
 
         job.Error = null;
+        job.ConnectionRetries = 0;
         job.Status = ScanJobStatus.Waiting;
         Changed();
         EnsureProcessing();
@@ -153,6 +206,7 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
         foreach (var job in Jobs.Where(j => j.Status == ScanJobStatus.Failed).ToList())
         {
             job.Error = null;
+            job.ConnectionRetries = 0;
             job.Status = ScanJobStatus.Waiting;
         }
 
@@ -215,14 +269,23 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
         _processing = true;
         try
         {
-            while (Jobs.FirstOrDefault(j => j.Status == ScanJobStatus.Waiting) is { } job)
+            while (NextToRecognize() is { } job)
             {
                 job.Status = ScanJobStatus.Recognizing;
+                _backgroundDuringCurrent = IsInBackground;
                 Changed();
                 try
                 {
                     job.Result = await ScanNowAsync(job.Photo.Jpeg, job.Back?.Jpeg, job.GameHint);
                     job.Status = ScanJobStatus.Done;
+                }
+                catch (ApiException ex) when (ex.IsNetworkFailure
+                                              && (_backgroundDuringCurrent || IsInBackground)
+                                              && job.ConnectionRetries < MaxConnectionRetries)
+                {
+                    // Waarschijnlijk netwerk weg omdat de app op de achtergrond stond: niet mislukt, later opnieuw.
+                    job.ConnectionRetries++;
+                    job.Status = ScanJobStatus.Waiting;
                 }
                 catch (Exception ex) // de achtergrondlus mag nooit stoppen door één foto
                 {
@@ -239,10 +302,28 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
         }
     }
 
+    /// <summary>
+    /// De volgende foto die wacht. Op de achtergrond worden alleen nieuwe foto's geprobeerd; een foto die al door een
+    /// verbindingsfout is uitgesteld wacht tot de app weer actief is.
+    /// </summary>
+    private ScanJob? NextToRecognize() => Jobs.FirstOrDefault(IsRunnable);
+
+    private bool IsRunnable(ScanJob job) =>
+        job.Status == ScanJobStatus.Waiting && (!IsInBackground || job.ConnectionRetries == 0);
+
     private void Changed()
     {
         var waiting = Jobs.Count(j => j.Status == ScanJobStatus.Waiting);
         var busy = Jobs.Count(j => j.Status == ScanJobStatus.Recognizing);
+
+        // Werk dat nu kan lopen; een uitgestelde foto op de achtergrond wacht op de gebruiker en telt niet mee.
+        var pending = busy + Jobs.Count(IsRunnable);
+        if (pending != _lastPending)
+        {
+            _lastPending = pending;
+            _backgroundWork?.Update(pending);
+        }
+
         DoneCount = Jobs.Count(j => j.Status == ScanJobStatus.Done);
         FailedCount = Jobs.Count(j => j.Status == ScanJobStatus.Failed);
         HasJobs = Jobs.Count > 0;
