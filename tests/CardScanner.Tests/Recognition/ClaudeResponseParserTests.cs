@@ -53,6 +53,15 @@ public sealed class ClaudeResponseParserTests
     }
 
     [Fact]
+    public void Parses_the_condition_confidence_and_defaults_to_zero_when_missing()
+    {
+        var withConditionConfidence = OnixJson.Replace("\"confidence\": 0.93,", "\"confidence\": 0.93,\n  \"condition_confidence\": \"70%\",");
+
+        Assert.Equal(0.7, ClaudeResponseParser.Parse(withConditionConfidence).ConditionConfidence, 3);
+        Assert.Equal(0, ClaudeResponseParser.Parse(OnixJson).ConditionConfidence);
+    }
+
+    [Fact]
     public void Keeps_the_raw_json_object_for_the_scan()
     {
         var text = "Here you go:\n" + OnixJson + "\nGood luck!";

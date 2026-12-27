@@ -32,6 +32,7 @@ public static class RecognitionPrompt
         - condition: the Cardmarket grade, one of MT, NM, EX, GD, LP, PL, PO (Mint, Near Mint, Excellent, Good, Light Played, Played, Poor), judged on corners, edges, surface (scratches, print lines, dents, creases, stains) and, if the back photo is given, the back as well (whitening on the edges and corners shows best there).
         - condition_reasoning: a short explanation of the condition, IN DUTCH (one or two sentences).
         - confidence: your confidence in the identification (name + set + number), from 0 to 1.
+        - condition_confidence: your confidence in the condition grade, from 0 to 1. Lower it when corners, edges or surface are not clearly visible (glare, blur, a sleeve, a cropped photo) or when there is no photo of the back and the edges could hide whitening.
         - alternatives: other printings or cards it might be, each with name, set, number and confidence. Empty if you are sure.
 
         Be honest about photo quality: blurry, glared, cropped or poorly lit photos must lower your confidence.
@@ -89,6 +90,7 @@ public static class RecognitionPrompt
             ["condition"] = Enum(System.Enum.GetNames<Condition>(), "Cardmarket grade"),
             ["condition_reasoning"] = Str("Short explanation of the condition, in Dutch"),
             ["confidence"] = Num("Confidence in the identification, 0 to 1"),
+            ["condition_confidence"] = Num("Confidence in the condition grade, 0 to 1"),
             ["alternatives"] = new JsonObject { ["type"] = "array", ["items"] = alternative },
         });
     }

@@ -59,8 +59,11 @@ public sealed class RecognitionResult
     public Condition Condition { get; set; } = Condition.NM;
     public string? ConditionReasoning { get; set; }
 
-    /// <summary>Zekerheid tussen 0 en 1.</summary>
+    /// <summary>Zekerheid over de identificatie (naam, set, nummer), tussen 0 en 1.</summary>
     public double Confidence { get; set; }
+
+    /// <summary>Zekerheid over de conditie, tussen 0 en 1 (0 als Claude het niet opgaf).</summary>
+    public double ConditionConfidence { get; set; }
 
     public List<RecognitionAlternative> Alternatives { get; set; } = [];
 

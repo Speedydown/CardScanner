@@ -216,10 +216,12 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
     // ---- Snel scannen (scanwachtrij op het toestel) ----
 
     public const string RemoveJobAction = "Weghalen";
+    public const string TakeBackAction = "Achterkant fotograferen";
+    public const string SkipBackAction = "Zonder achterkant bekijken";
 
     /// <summary>
-    /// Foto, aantal, foto, aantal, ... tot je de camera (of galerij) annuleert. Elke foto gaat meteen de scanwachtrij in;
-    /// je hoeft niet op Claude te wachten.
+    /// Foto, foto, foto, ... tot je de camera (of galerij) annuleert. Elke foto gaat meteen de scanwachtrij in met aantal
+    /// 1 (het aantal pas je later aan in de wachtrij); je hoeft niet op Claude te wachten.
     /// </summary>
     [RelayCommand]
     private async Task QuickScanAsync()
@@ -231,40 +233,37 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
 
         while (await FetchPhotoAsync(source) is { } photo)
         {
-            if (await AskQuantityAsync(Queue.NextNumber) is not { } quantity)
-            {
-                await _dialogs.ToastAsync("Laatste foto niet toegevoegd");
-                break;
-            }
-
-            Queue.Add(photo, quantity, SelectedGame?.Value);
+            Queue.Add(photo, 1, SelectedGame?.Value);
         }
     }
 
-    /// <summary>Vraagt het aantal (standaard 1) tot het geldig is; null bij annuleren.</summary>
-    private async Task<int?> AskQuantityAsync(int number)
+    /// <summary>
+    /// Achterkanten fotograferen van de waardevolle kaarten waarvan Claude de conditie niet zeker weet, één voor één,
+    /// tot je annuleert. Elke kaart wordt daarna opnieuw herkend, nu met de achterkant erbij.
+    /// </summary>
+    [RelayCommand]
+    private async Task TakeBackPhotosAsync()
     {
-        var message = "Hoeveel exemplaren van deze kaart?";
-        while (true)
+        if (Queue.NextNeedsBack is null || await ChooseSourceAsync("Achterkanten fotograferen") is not { } source)
         {
-            var answer = await _dialogs.PromptNumberAsync($"Foto {number}: aantal", message, "1", "Toevoegen");
-            if (answer is null)
+            return;
+        }
+
+        while (Queue.NextNeedsBack is { } job)
+        {
+            await _dialogs.ToastAsync($"Achterkant van {job.Title}");
+            if (await FetchPhotoAsync(source) is not { } back)
             {
-                return null;
+                break;
             }
 
-            if (Formatting.TryParseQuantity(answer, out var quantity))
-            {
-                return quantity;
-            }
-
-            message = "Vul een aantal in van 1 tot en met 999.";
+            Queue.AddBack(job, back);
         }
     }
 
     /// <summary>
     /// Tik op een foto in de scanwachtrij: een herkende kaart openen op het tabblad Resultaat, een mislukte opnieuw
-    /// proberen, en een foto die nog wacht weghalen.
+    /// proberen, bij een waardevolle kaart de achterkant fotograferen, en een foto die nog wacht weghalen.
     /// </summary>
     [RelayCommand]
     private async Task OpenJobAsync(ScanJob? job)
@@ -276,6 +275,26 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
                 break;
             case ScanJobStatus.Failed:
                 Queue.Retry(job);
+                break;
+            case ScanJobStatus.NeedsBack:
+                switch (await _dialogs.ChooseAsync($"{job.Title}: {job.StatusText}", [TakeBackAction, SkipBackAction, RemoveJobAction]))
+                {
+                    case TakeBackAction:
+                        if (await GetPhotoAsync("Achterkant") is { } back)
+                        {
+                            Queue.AddBack(job, back);
+                        }
+
+                        break;
+                    case SkipBackAction:
+                        Queue.SkipBack(job);
+                        await ReviewAsync(job);
+                        break;
+                    case RemoveJobAction:
+                        Queue.Remove(job);
+                        break;
+                }
+
                 break;
             case ScanJobStatus.Waiting or ScanJobStatus.Recognizing:
                 if (await _dialogs.ChooseAsync($"Foto {job.Number}: {job.StatusText}", [RemoveJobAction]) == RemoveJobAction)

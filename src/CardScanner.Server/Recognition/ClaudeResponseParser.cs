@@ -52,6 +52,7 @@ public static partial class ClaudeResponseParser
             Condition = ParseCondition(GetString(fields, "condition"), text),
             ConditionReasoning = GetString(fields, "conditionreasoning", "conditionreason"),
             Confidence = GetConfidence(fields, "confidence"),
+            ConditionConfidence = GetConfidence(fields, "conditionconfidence"),
             Alternatives = ParseAlternatives(fields),
             RawJson = json,
         };

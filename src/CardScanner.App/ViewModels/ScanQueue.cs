@@ -19,6 +19,9 @@ public enum ScanJobStatus
 
     /// <summary>Herkennen mislukt; opnieuw te proberen.</summary>
     Failed,
+
+    /// <summary>Herkend, maar waardevol met een onzekere conditie: eerst een foto van de achterkant (<see cref="ScanRules"/>).</summary>
+    NeedsBack,
 }
 
 /// <summary>Eén foto in de scanwachtrij op het toestel, met het aantal dat de gebruiker erbij opgaf.</summary>
@@ -27,7 +30,7 @@ public sealed partial class ScanJob(int number, PhotoFile photo, int quantity, G
 {
     public int Number { get; } = number;
     public PhotoFile Photo { get; } = photo;
-    public PhotoFile? Back { get; } = back;
+    public PhotoFile? Back { get; internal set; } = back;
     public int Quantity { get; } = quantity;
     public Game? GameHint { get; } = gameHint;
 
@@ -85,6 +88,8 @@ public sealed partial class ScanJob(int number, PhotoFile photo, int quantity, G
         ScanJobStatus.Waiting => "Wacht op herkenning",
         ScanJobStatus.Recognizing => "Claude herkent de kaart…",
         ScanJobStatus.Done => "Klaar: tik om te bekijken",
+        ScanJobStatus.NeedsBack =>
+            $"Waardevol ({Formatting.Money(Result is { } r ? ScanRules.Value(r) : null)}) en de conditie is onzeker: tik om de achterkant te fotograferen",
         ScanJobStatus.Failed => $"Mislukt: {Error} Tik om opnieuw te proberen.",
         _ => Status.ToString(),
     };
@@ -170,6 +175,17 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
     [ObservableProperty]
     public partial int FailedCount { get; private set; }
 
+    /// <summary>Foto's die op een achterkant wachten.</summary>
+    [ObservableProperty]
+    public partial int NeedsBackCount { get; private set; }
+
+    /// <summary>Hoeveel kaarten (sinds het starten van de app) automatisch in de wachtrij op de server zijn gezet.</summary>
+    [ObservableProperty]
+    public partial int AutoQueuedCount { get; private set; }
+
+    /// <summary>De eerste foto die om de achterkant vraagt.</summary>
+    public ScanJob? NextNeedsBack => Jobs.FirstOrDefault(j => j.Status == ScanJobStatus.NeedsBack);
+
     [ObservableProperty]
     public partial bool HasJobs { get; private set; }
 
@@ -217,15 +233,17 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
                 ? new PhotoFile(backPath, backJpeg)
                 : null;
             var status = Enum.TryParse<ScanJobStatus>(stored.Status, out var s) ? s : ScanJobStatus.Waiting;
-            if (status == ScanJobStatus.Recognizing || (status == ScanJobStatus.Done && stored.Result is null))
+            var hasResult = status is ScanJobStatus.Done or ScanJobStatus.NeedsBack;
+            if (status == ScanJobStatus.Recognizing || (hasResult && stored.Result is null))
             {
                 status = ScanJobStatus.Waiting;
+                hasResult = false;
             }
 
             Jobs.Add(new ScanJob(stored.Number, new PhotoFile(stored.PhotoPath, front), stored.Quantity, stored.GameHint, back)
             {
                 Status = status,
-                Result = status == ScanJobStatus.Done ? stored.Result : null,
+                Result = hasResult ? stored.Result : null,
                 Error = status == ScanJobStatus.Failed ? stored.Error : null,
             });
             _lastNumber = Math.Max(_lastNumber, stored.Number);
@@ -233,6 +251,41 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
 
         Changed();
         EnsureProcessing();
+    }
+
+    /// <summary>
+    /// Voegt de achterkant toe aan een foto die daarom vroeg (<see cref="ScanJobStatus.NeedsBack"/>); Claude herkent de
+    /// kaart daarna opnieuw, nu met voor- en achterkant.
+    /// </summary>
+    public void AddBack(ScanJob job, PhotoFile back)
+    {
+        if (!Jobs.Contains(job) || job.Status is ScanJobStatus.Recognizing)
+        {
+            return;
+        }
+
+        if (job.Back is { } old)
+        {
+            DeletePhotos(old.LocalPath);
+        }
+
+        job.Back = Persist(back);
+        job.Result = null;
+        job.Error = null;
+        job.ConnectionRetries = 0;
+        job.Status = ScanJobStatus.Waiting;
+        Changed();
+        EnsureProcessing();
+    }
+
+    /// <summary>Een foto die om de achterkant vraagt toch zonder achterkant laten bekijken.</summary>
+    public void SkipBack(ScanJob job)
+    {
+        if (job.Status == ScanJobStatus.NeedsBack)
+        {
+            job.Status = ScanJobStatus.Done;
+            Changed();
+        }
     }
 
     public void Retry(ScanJob job)
@@ -326,8 +379,19 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
                 Changed();
                 try
                 {
-                    job.Result = await ScanNowAsync(job.Photo.Jpeg, job.Back?.Jpeg, job.GameHint);
-                    job.Status = ScanJobStatus.Done;
+                    var result = await ScanNowAsync(job.Photo.Jpeg, job.Back?.Jpeg, job.GameHint);
+                    job.Result = result;
+                    switch (ScanRules.Decide(result, job.Back is not null))
+                    {
+                        case ScanDecision.AskForBack:
+                            job.Status = ScanJobStatus.NeedsBack;
+                            break;
+                        case ScanDecision.AutoQueue when Jobs.Contains(job) && await TryAutoQueueAsync(job, result):
+                            break; // staat in de wachtrij op de server en is hier weggehaald
+                        default:
+                            job.Status = ScanJobStatus.Done;
+                            break;
+                    }
                 }
                 catch (ApiException ex) when (ex.IsNetworkFailure
                                               && (_backgroundDuringCurrent || IsInBackground)
@@ -350,6 +414,36 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
         {
             _processing = false;
         }
+    }
+
+    /// <summary>
+    /// Zet een goedkope, zeker herkende kaart meteen in de wachtrij op de server en haalt hem hier weg. Lukt dat niet
+    /// (server weg, fout), dan blijft de kaart gewoon klaarstaan om te bekijken.
+    /// </summary>
+    private async Task<bool> TryAutoQueueAsync(ScanJob job, ScanResult result)
+    {
+        if (ScanRules.BuildQueueRequest(result, job.Quantity) is not { } request)
+        {
+            return false;
+        }
+
+        try
+        {
+            await _api.AddToQueueAsync(request);
+        }
+        catch (ApiException ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Automatisch in de wachtrij zetten mislukt: {ex.Message}");
+            return false;
+        }
+
+        if (Jobs.Remove(job))
+        {
+            DeletePhotos(job);
+        }
+
+        AutoQueuedCount++;
+        return true;
     }
 
     /// <summary>
@@ -376,14 +470,18 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
 
         DoneCount = Jobs.Count(j => j.Status == ScanJobStatus.Done);
         FailedCount = Jobs.Count(j => j.Status == ScanJobStatus.Failed);
-        HasJobs = Jobs.Count > 0;
+        NeedsBackCount = Jobs.Count(j => j.Status == ScanJobStatus.NeedsBack);
+        HasJobs = Jobs.Count > 0 || AutoQueuedCount > 0;
         var parts = new List<string>();
         if (waiting > 0) parts.Add($"{waiting} wachten");
         if (busy > 0) parts.Add($"{busy} bezig");
+        if (NeedsBackCount > 0) parts.Add($"{NeedsBackCount} achterkant nodig");
         if (DoneCount > 0) parts.Add($"{DoneCount} klaar om te bekijken");
         if (FailedCount > 0) parts.Add($"{FailedCount} mislukt");
+        if (AutoQueuedCount > 0) parts.Add($"{AutoQueuedCount} automatisch in de wachtrij");
         SummaryText = string.Join(" · ", parts);
         OnPropertyChanged(nameof(NextDone));
+        OnPropertyChanged(nameof(NextNeedsBack));
         Save();
     }
 

@@ -337,26 +337,22 @@ public sealed class AppViewModelTests : IDisposable
     // ---- Scanwachtrij op het toestel ----
 
     [Fact]
-    public void Quick_scan_takes_photo_and_quantity_in_a_row_while_claude_works_in_the_background() => UiThread.Run(async () =>
+    public void Quick_scan_takes_photos_in_a_row_with_quantity_1_while_claude_works_in_the_background() => UiThread.Run(async () =>
     {
         await _app.Factory.LoadCatalogAsync();
         var scan = _app.CreateScan();
         var queue = scan.Queue;
         _app.Photos.PhotosLeft = 2; // daarna annuleert de gebruiker de camera
         _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.Camera);
-        _app.Dialogs.PromptAnswers.Enqueue("3");
-        _app.Dialogs.PromptAnswers.Enqueue("0"); // ongeldig: nog een keer vragen
-        _app.Dialogs.PromptAnswers.Enqueue("2");
         var callsBefore = _app.Factory.Recognizer.Calls;
 
         await scan.QuickScanCommand.ExecuteAsync(null);
 
-        // Niet gewacht op Claude: beide foto's staan erin, de tweede is nog niet herkend.
+        // Niet gewacht op Claude en geen vraag naar het aantal: beide foto's staan erin met aantal 1.
         Assert.Equal(["camera", "camera", "camera"], _app.Photos.Calls);
-        Assert.Equal([3, 2], queue.Jobs.Select(j => j.Quantity));
+        Assert.Equal([1, 1], queue.Jobs.Select(j => j.Quantity));
+        Assert.Empty(_app.Dialogs.Prompts);
         Assert.NotEqual(ScanJobStatus.Done, queue.Jobs[1].Status);
-        Assert.Equal(["Foto 1: aantal", "Foto 2: aantal", "Foto 2: aantal"], _app.Dialogs.Prompts.Select(p => p.Title));
-        Assert.Contains("1 tot en met 999", _app.Dialogs.Prompts[2].Message);
         Assert.Empty(_app.Navigation.Visited);
 
         await queue.Idle;
@@ -365,39 +361,123 @@ public sealed class AppViewModelTests : IDisposable
         Assert.Equal("Lightning Bolt", queue.Jobs[0].Title);
         Assert.Equal("2 klaar om te bekijken", queue.SummaryText);
 
-        // Resultaten bekijken: het opgegeven aantal staat al ingevuld.
         await scan.ReviewNextCommand.ExecuteAsync(null);
         Assert.Equal(AppTab.Result, _app.Navigation.Visited.Last());
-        Assert.Equal("3", _app.Editor.QuantityText);
+        Assert.Equal("1", _app.Editor.QuantityText);
         Assert.Equal("/appdata/scanqueue/1.jpg", _app.Editor.OwnPhoto); // de bewaarde kopie, niet de cache
 
         await _app.Editor.SaveCommand.ExecuteAsync(null);
         Assert.Equal(AppTab.Scan, _app.Navigation.Visited.Last());
         var job = Assert.Single(queue.Jobs); // de opgeslagen foto is weg
-        Assert.Equal(2, job.Quantity);
-        Assert.Equal(3, Assert.Single((await _app.Api.GetQueueAsync(null)).Items).Quantity);
+        Assert.Equal(1, Assert.Single((await _app.Api.GetQueueAsync(null)).Items).Quantity);
 
         // Tweede resultaat: dezelfde kaart, de server voegt samen.
         await scan.OpenJobCommand.ExecuteAsync(job);
-        Assert.Equal("2", _app.Editor.QuantityText);
         await _app.Editor.SaveCommand.ExecuteAsync(null);
         Assert.Empty(queue.Jobs);
         Assert.False(queue.HasJobs);
-        Assert.Equal(5, Assert.Single((await _app.Api.GetQueueAsync(null)).Items).Quantity);
+        Assert.Equal(2, Assert.Single((await _app.Api.GetQueueAsync(null)).Items).Quantity);
     });
 
     [Fact]
-    public void Cancelling_the_quantity_skips_the_last_photo() => UiThread.Run(async () =>
+    public void Cheap_card_with_a_sure_condition_goes_straight_into_the_server_queue() => UiThread.Run(async () =>
     {
         await _app.Factory.LoadCatalogAsync();
+        var recognized = _app.Factory.Recognizer.Result;
+        recognized.Condition = Condition.LP; // € 1,34 × 0,6: onder de € 1
+        recognized.ConditionConfidence = 0.9;
         var scan = _app.CreateScan();
-        _app.Photos.IsCameraAvailable = false; // meteen de galerij
 
-        await scan.QuickScanCommand.ExecuteAsync(null); // geen antwoord op het aantal = annuleren
+        var job = scan.Queue.Add(new PhotoFile("/cache/a.jpg", FakePhotos.Jpeg), 1, null);
+        await scan.Queue.Idle;
 
         Assert.Empty(scan.Queue.Jobs);
-        Assert.Equal("Laatste foto niet toegevoegd", _app.Dialogs.Toasts.Last());
-        Assert.Equal(["galerij"], _app.Photos.Calls);
+        Assert.Empty(_app.ScanStore.Photos);
+        Assert.Equal(1, scan.Queue.AutoQueuedCount);
+        Assert.Equal("1 automatisch in de wachtrij", scan.Queue.SummaryText);
+        Assert.True(scan.Queue.HasJobs); // de samenvatting blijft zichtbaar
+        var item = Assert.Single((await _app.Api.GetQueueAsync(null)).Items);
+        Assert.Equal(job.Result!.ScanId, item.ScanId);
+        Assert.Equal(Condition.LP, item.Condition);
+        Assert.Equal(1, item.Quantity);
+        Assert.Equal(job.Result.SuggestedPrice, item.Price);
+        Assert.InRange(item.Price, 0.02m, ScanRules.AutoQueueMaxPrice);
+        Assert.Equal(1.34m, item.TrendSnapshot);
+        Assert.Equal(21192, item.IdProduct);
+    });
+
+    [Fact]
+    public void Cheap_card_with_an_unsure_condition_waits_to_be_reviewed() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var recognized = _app.Factory.Recognizer.Result;
+        recognized.Condition = Condition.LP;
+        recognized.ConditionConfidence = 0.6;
+        var scan = _app.CreateScan();
+
+        var job = scan.Queue.Add(new PhotoFile("/cache/a.jpg", FakePhotos.Jpeg), 1, null);
+        await scan.Queue.Idle;
+
+        Assert.Equal(ScanJobStatus.Done, job.Status);
+        Assert.Equal(0, scan.Queue.AutoQueuedCount);
+        Assert.Empty((await _app.Api.GetQueueAsync(null)).Items);
+    });
+
+    [Fact]
+    public void Valuable_card_with_an_unsure_condition_asks_for_the_back_and_is_recognized_again() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var recognized = _app.Factory.Recognizer.Result;
+        recognized.IsFoil = true; // foil-trend € 5,73
+        recognized.ConditionConfidence = 0.5;
+        var scan = _app.CreateScan();
+        var job = scan.Queue.Add(new PhotoFile("/cache/a.jpg", FakePhotos.Jpeg), 1, null);
+        await scan.Queue.Idle;
+
+        Assert.Equal(ScanJobStatus.NeedsBack, job.Status);
+        Assert.Equal(1, scan.Queue.NeedsBackCount);
+        Assert.Contains("€ 5,73", job.StatusText);
+        Assert.Contains("achterkant", job.StatusText);
+        Assert.Equal("1 achterkant nodig", scan.Queue.SummaryText);
+        Assert.Empty((await _app.Api.GetQueueAsync(null)).Items);
+
+        // Bewaard en na een herstart nog steeds "achterkant nodig".
+        var restored = new ScanQueue(_app.Api, new StrongReferenceMessenger(), _app.ScanStore);
+        restored.Restore();
+        Assert.Equal(ScanJobStatus.NeedsBack, Assert.Single(restored.Jobs).Status);
+
+        var calls = _app.Factory.Recognizer.Calls;
+        recognized.ConditionConfidence = 0.9; // met de achterkant is Claude zeker
+        _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.Camera);
+        await scan.TakeBackPhotosCommand.ExecuteAsync(null);
+        await scan.Queue.Idle;
+
+        Assert.Equal(["camera"], _app.Photos.Calls); // alleen de ene achterkant
+        Assert.NotNull(job.Back);
+        Assert.Equal(calls + 1, _app.Factory.Recognizer.Calls);
+        Assert.Equal(ScanJobStatus.Done, job.Status); // waardevol: niet automatisch, wel bekijken
+        Assert.Equal(0, scan.Queue.NeedsBackCount);
+        Assert.Equal("1 klaar om te bekijken", scan.Queue.SummaryText);
+    });
+
+    [Fact]
+    public void A_card_that_asks_for_the_back_can_be_reviewed_without_it() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        _app.Factory.Recognizer.Result.IsFoil = true;
+        var scan = _app.CreateScan();
+        var job = scan.Queue.Add(new PhotoFile("/cache/a.jpg", FakePhotos.Jpeg), 1, null);
+        await scan.Queue.Idle;
+        Assert.Equal(ScanJobStatus.NeedsBack, job.Status); // geen conditie-zekerheid opgegeven = onzeker
+
+        _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.SkipBackAction);
+        await scan.OpenJobCommand.ExecuteAsync(job);
+
+        Assert.Equal([ScanViewModel.TakeBackAction, ScanViewModel.SkipBackAction, ScanViewModel.RemoveJobAction],
+            _app.Dialogs.Choices.Last().Options);
+        Assert.Equal(ScanJobStatus.Done, job.Status);
+        Assert.Equal(AppTab.Result, _app.Navigation.Visited.Last());
+        Assert.True(_app.Editor.HasCard);
     });
 
     [Fact]
