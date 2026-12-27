@@ -67,8 +67,8 @@ Noemt Teake andere getallen ("vul aan tot 15", "vanaf 25 euro"), gebruik die.
      – Pokémon kaart`, `Dark Blastoise 3/82 Team Rocket Holo 1st Edition`.
    - **Beschrijving** (Nederlands, eerlijk, geen hoofdletter-geschreeuw of emoji-rijen): kaart, set en nummer, taal,
      foil/holo/1st Edition, conditie in woorden (MT/NM = als nieuw, EX = uitstekend, GD = goed, LP = licht gespeeld,
-     PL = gespeeld, PO = slecht) met de opmerking (`comment`) als die er is, en "Verzonden in een sleeve en
-     toploader, goed verpakt." Elke advertentie een eigen tekst; niet dezelfde tekst kopiëren.
+     PL = gespeeld, PO = slecht) met de opmerking (`comment`) als die er is, en "Verzonden in een sleeve, goed
+     verpakt." Geen toploader noemen: die heeft Teake niet. Elke advertentie een eigen tekst; niet dezelfde tekst kopiëren.
    - **Prijs**: vraagprijs = de prijs van het item naar boven afgerond op hele euro's. Bieden mag aan.
    - **Rubriek**: kies uit de suggesties die Marktplaats na de titel geeft de rubriek voor verzamelkaarten
      (Pokémon, Magic: The Gathering of verzamelkaartspellen).

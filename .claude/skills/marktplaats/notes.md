@@ -50,3 +50,6 @@ Openbare repo: geen persoonlijke gegevens (naam, e-mail, postcode, adres) of wac
   (PowerShell: System.Drawing `RotateFlip(Rotate90FlipNone)`).
 - Een half ingevuld plaatsformulier blokkeert wegnavigeren ("pagina verlaten?"); de tab reageert dan niet meer op CDP.
   `browser.mjs open` zet dat nu uit; hangt de tab toch, dan `browser.mjs reset` (sluit de tab, login blijft).
+- Wijzigen: op `/seller/view/m<nummer>` knop "Wijzig" → `/plaats/m<nummer>/edit` (zelfde velden), opslaan met
+  `browser.mjs click "text=Opslaan"`. In het bewerkformulier geeft `\n\n` in de editor extra lege alinea's: gebruik
+  daar enkele `\n` (en controleer altijd met `innerHTML`).

@@ -128,7 +128,7 @@ public static class EbayMapper
             lines.Add($"<p>{e(item.Comment)}</p>");
         }
 
-        lines.Add("<p>De foto's zijn van de kaart die je krijgt. Verzending in een sleeve en toploader.</p>");
+        lines.Add("<p>De foto's zijn van de kaart die je krijgt. Verzending in een sleeve, goed verpakt.</p>");
         return string.Concat(lines);
     }
 
