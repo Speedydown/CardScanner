@@ -6,6 +6,9 @@
 //   node browser.mjs text [maxTekens]           zichtbare tekst van de pagina (om te lezen wat er staat)
 //   node browser.mjs eval <expressie|bestand.js> JavaScript in de pagina; de waarde komt als JSON terug
 //   node browser.mjs upload <css-selector> <bestand...>  bestanden in een <input type=file> zetten
+//   node browser.mjs type <css-selector> <tekst>   echt typen in een veld/editor (\n = Enter, één = nieuwe alinea)
+//   node browser.mjs click <css-selector|text=Knoptekst>  echte muisklik
+//   node browser.mjs clear <css-selector>       veld/editor leegmaken (Ctrl+A, Backspace)
 //   node browser.mjs shot <uit.png>             screenshot van de tab
 //   node browser.mjs url                        huidige url en titel
 //   node browser.mjs download <url> <uit-bestand>  bestand van de CardScanner-server ophalen (foto's)
@@ -38,7 +41,14 @@ async function marktplaatsTab() {
     tab = await response.json();
   }
 
-  return CdpSession.connect(tab.webSocketDebuggerUrl);
+  // Een tab op de achtergrond wordt door Edge afgeremd en reageert dan niet meer op CDP: altijd eerst naar voren.
+  await fetch(`http://${HOST}:${PORT}/json/activate/${tab.id}`).catch(() => {});
+  const session = await CdpSession.connect(tab.webSocketDebuggerUrl);
+  // Staat het Edge-venster achter andere vensters, dan is de pagina "hidden" en negeert hij muisklikken.
+  // Focus-emulatie maakt hem zichtbaar en actief (geldt per verbinding, dus elke keer opnieuw).
+  await session.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
+  await session.send('Page.setWebLifecycleState', { state: 'active' }).catch(() => {});
+  return session;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -124,6 +134,69 @@ async function main() {
         console.log(JSON.stringify({ uploaded: files.length }));
         break;
       }
+      case 'click': {
+        // Echte muisklik op een element: css-selector, of "text=Knoptekst" voor een knop/link met die tekst.
+        const target = args.join(' ');
+        let rect = await session.evaluate(`(() => {
+          const t = ${JSON.stringify(target)};
+          const el = t.startsWith('text=')
+            ? [...document.querySelectorAll('button,a,[role=button],label')].find((e) => e.innerText.trim() === t.slice(5))
+            : document.querySelector(t);
+          if (!el) return null;
+          el.scrollIntoView({ block: 'center', behavior: 'instant' });
+          window.__cdpClickTarget = el;
+          return true;
+        })()`);
+        if (!rect) {
+          throw new Error(`Geen element voor ${target}`);
+        }
+
+        await sleep(400); // eventueel smooth scrollen laten uitlopen, dan pas meten
+        rect = await session.evaluate(`(() => { const r = window.__cdpClickTarget.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+        for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+          await session.send('Input.dispatchMouseEvent', { type, x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
+        }
+
+        console.log(JSON.stringify({ clicked: target }));
+        break;
+      }
+      case 'clear': {
+        // Veld of editor leegmaken met Ctrl+A en Backspace (werkt ook in Lexical/React-editors).
+        const ok = await session.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(args[0])}); if (!el) return false; el.focus(); el.click(); return true; })()`);
+        if (!ok) {
+          throw new Error(`Geen element voor ${args[0]}`);
+        }
+
+        await session.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2 });
+        await session.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2 });
+        await session.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+        await session.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+        console.log(JSON.stringify({ cleared: true }));
+        break;
+      }
+      case 'type': {
+        // Echte toetsenbordinvoer (voor rich-text editors): klik in het element en typ; \n wordt Enter.
+        const [selector, ...rest] = args;
+        const text = rest.join(' ').replace(/\\n/g, '\n');
+        const ok = await session.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.scrollIntoView({ block: 'center' }); el.focus(); el.click(); const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true; })()`);
+        if (!ok) {
+          throw new Error(`Geen element voor ${selector}`);
+        }
+
+        for (const [i, line] of text.split('\n').entries()) {
+          if (i > 0) {
+            await session.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+            await session.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+          }
+
+          if (line) {
+            await session.send('Input.insertText', { text: line });
+          }
+        }
+
+        console.log(JSON.stringify({ typed: text.length }));
+        break;
+      }
       case 'shot': {
         const { data } = await session.send('Page.captureScreenshot', { format: 'png' });
         await writeFile(args[0] ?? 'marktplaats.png', Buffer.from(data, 'base64'));
@@ -131,7 +204,7 @@ async function main() {
         break;
       }
       default:
-        console.error('Gebruik: node browser.mjs open|url|text|eval|upload|shot|download|reset ...');
+        console.error('Gebruik: node browser.mjs open|url|text|eval|upload|click|clear|type|shot|download|reset ...');
         process.exitCode = 2;
     }
   } finally {

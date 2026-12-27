@@ -8,7 +8,7 @@ Openbare repo: geen persoonlijke gegevens (naam, e-mail, postcode, adres) of wac
 - Geen advertenties: tekst "Je hebt nog geen advertenties."
 - Advertentienummers staan in de links als `m` + cijfers (`/v/<rubriek>/<sub>/m1234567890-<titel>`).
 
-## Plaatsen (verkend 27-12-2026, niets geplaatst)
+## Plaatsen (verkend en voor het eerst gebruikt op 27-12-2026)
 1. `https://www.marktplaats.nl/plaats`: titelveld `#TextField-vulEenTitelIn` + knop "Vind categorie", of zelf kiezen
    met drie selects `#cat_sel_1` → `#cat_sel_2` → `#cat_sel_3` (per keuze `change`-event, ± 1,5 s wachten tot de
    volgende gevuld is), dan knop "Verder".
@@ -19,11 +19,14 @@ Openbare repo: geen persoonlijke gegevens (naam, e-mail, postcode, adres) of wac
    - Foto's: `#imageUploader-hiddenInput` (type file, max. 24) → `browser.mjs upload "#imageUploader-hiddenInput" ...`.
    - Knop "Maak mijn advertentie" (AI vult tekst in op basis van foto's): **niet gebruiken**, eigen tekst.
    - Titel: `#title_nl-NL` (max. 60 tekens, verplicht).
-   - Beschrijving (verplicht): rich-text editor (contenteditable met knoppen Bold/Italics/Underline/bullet), geen
-     textarea. Vul via focus + `document.execCommand('insertText', false, tekst)` en controleer met `text`.
+   - Beschrijving (verplicht): Lexical rich-text editor `[contenteditable="true"]` (class hz-RichTextEditor-input),
+     geen textarea. `execCommand` en de native setter werken hier **niet**: gebruik `browser.mjs clear` en
+     `browser.mjs type '[contenteditable="true"]' "alinea 1\n\nalinea 2"` (\n\n = lege regel ertussen).
+   - Titel en prijs ook met `type` (de prijs wordt na blur "59,00"; dat is goed).
    - Kenmerken: `select[name="singleSelectAttribute[condition]"]` (Nieuw / Zo goed als nieuw / Gebruikt; MT/NM → Zo
      goed als nieuw, de rest → Gebruikt), `select[name="singleSelectAttribute[type]"]` → "Losse kaart",
-     checkbox `#multiSelectAttribute[properties]-Foil` voor foil/holo.
+     checkbox `#multiSelectAttribute[properties]-Foil` voor foil/holo. Selects mogen via de native setter +
+     `change`; checkboxen en radio's zijn verborgen: klik hun **label** (`browser.mjs click 'label[for="…"]'`).
    - Levering: radio `deliveryMethod` (standaard "Ophalen of Verzenden" aan). Vervoerders `carrier_budbee`,
      `carrier_postnl`, `carrier_dhl-nl` staan standaard aan, `carrier_diy` (Zelf verzenden) uit. Pakketgrootte radio
      `packageSize`: kies **`#Radio-brievenbuspakje-xs`** (standaard staat Klein pakket aan).
@@ -34,8 +37,16 @@ Openbare repo: geen persoonlijke gegevens (naam, e-mail, postcode, adres) of wac
    - **Betaalde opties uit laten**: `features.etalageFeature` (€ 10,99), `features.urgentAd` (€ 0,59),
      `features.urlFeature` (€ 10,39). Advertentievorm radio `bundle-selection`: kies **`#feature-FREE`** (niet PLUS
      € 1,29 / PREMIUM € 4,89). Controleer vóór plaatsen dat er "Totaal:€ 0,00" staat.
-   - Knop "Plaats je advertentie" (submit).
+   - Knop "Plaats je advertentie": `browser.mjs click "text=Plaats je advertentie"` (een klik via JavaScript doet
+     niets). Daarna kom je op `/seller/view/m<nummer>` (titel "≥ <titel> - Marktplaats"); het nummer staat ook als
+     "Advertentienummer: m…" in de tekst. Biedingen staan dan aan met een minimum (± 60% van de vraagprijs).
+   - Verzendkosten voor de koper (brievenbuspakje): Budbee € 2,59, PostNL/DHL € 4,40.
 
 ## Valkuilen
+- Staat het Edge-venster achter andere vensters, dan is de pagina `visibilityState: hidden`: muisklikken doen niets en
+  een tab op de achtergrond reageert soms helemaal niet meer. `browser.mjs` zet daarom bij elke verbinding
+  focus-emulatie aan en haalt de tab naar voren. Werkt een klik toch niet, controleer `document.visibilityState`.
+- Scanfoto's liggen vaak op hun kant (1600×1200, zonder EXIF-oriëntatie): eerst bekijken en zo nodig rechtop draaien
+  (PowerShell: System.Drawing `RotateFlip(Rotate90FlipNone)`).
 - Een half ingevuld plaatsformulier blokkeert wegnavigeren ("pagina verlaten?"); de tab reageert dan niet meer op CDP.
   `browser.mjs open` zet dat nu uit; hangt de tab toch, dan `browser.mjs reset` (sluit de tab, login blijft).
