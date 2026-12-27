@@ -61,9 +61,13 @@ opties, Edge draait niet of je bent niet ingelogd.
    op naam (Pokemon-aanvallen tussen haken eraf) en set. Passen er meerdere producten (versies), dan
    faalt het item met de kandidaten in de reden.
 4. **Stock vooraf tellen** via `/en/<Game>/Stock/Offers/Singles?name=...`.
-5. **Naar de productpagina**, sectie **Sell** openen, het formulier met `data-ajax-action` en de hidden
-   `__cmtkn` zoeken, de velden invullen (taal, conditie, foil / 1st Edition / reverse holo, aantal, prijs,
-   opmerking) en versturen met Cardmarkets eigen `AJAX.ajaxSubmitNew(form)`. Een gewone submit doet niets.
+5. **Verkoopformulier uit de modal "List product"** (`/en/<Game>/Modal/Stock_ListProductModal?idProduct=...`).
+   Cardmarket heeft geen verkoopsectie meer op de productpagina. Het script zet het formulier
+   `Article_ListProduct` verborgen in de pagina en vult taal, conditie, 1st Edition / reverse holo / foil,
+   aantal, prijs en opmerking in. 'Save Settings', 'Signed' en 'Altered' zet het uit. Daarna verstuurt het
+   de velden zoals Cardmarkets eigen `AjaxRequest` dat doet (POST naar `/en/<Game>/AjaxAction/Article_ListProduct`)
+   en leest het XML-antwoord. Antwoordt Cardmarket "you are not allowed to sell", dan stopt het script en
+   blijft alles op Queued.
 6. **Stock opnieuw lezen**. Is er een rij bijgekomen, of een nieuwe of gewijzigde rij met de prijs van
    het item (als Cardmarket gelijke artikelen samenvoegt), dan `POST /api/queue/{id}/posted`. Lukt het
    melden niet, dan probeert het script het drie keer. Daarna stopt het met de opdracht om het item
@@ -88,23 +92,16 @@ Bij `--dry-run` zonder Edge logt het script per item het plan (URL's, formulierw
 zoekt het ook de productpagina, opent die en controleert het formulier, maar het vult en verstuurt
 niets en meldt niets aan de server. Het toont dan welke velden het formulier echt heeft.
 
-## Nog uit te zoeken (TODO)
+## Nog uit te zoeken
 
-De veldnamen en -waarden van het verkoopformulier zijn nog niet bevestigd, want daarvoor is een
-ingelogde browser nodig. Ze staan op één plek: het blok **`TODO(cardmarket): VERKOOPFORMULIER-VELDEN`**
-in [`cardmarket.mjs`](cardmarket.mjs):
+Het formulier is in december 2026 bekeken met een ingelogd account, bij Pokemon. De veldnamen staan in
+het blok `VERKOOPFORMULIER-VELDEN` in [`cardmarket.mjs`](cardmarket.mjs). Nog niet live bevestigd:
 
-- `idLanguage`, `condition` (en de waarden in `CONDITION_VALUES`), `isFoil`, `isFirstEd`,
-  `isReverseHolo`, `amount`, `price` (decimaalteken, zie `formatPrice`) en `comments`;
-- de URL voor een product op idProduct (`PRODUCT_BY_ID_PATH`) en de zoek-URL;
-- de tekst van de knop die de verkoopsectie opent (`SELL_SECTION_TEXT`).
+- een geslaagde post. Het account was toen "suspended from selling", dus het succesantwoord en de
+  stockcontrole (de rij-selector in `stockOffers` in [`page-scripts.mjs`](page-scripts.mjs)) zijn nog niet gezien;
+- het foil-veld bij Magic (`isFoil`).
 
-Ook in [`page-scripts.mjs`](page-scripts.mjs) staan twee TODO's: de inlogcontrole (`loginState`) en de
-rij-selector van de stocklijst (`stockOffers`).
-
-Zo vind je ze: log in, draai `node post-queue.mjs --dry-run --limit 1` en lees de regel
-"formuliervelden op de pagina". Pas de mapping aan en draai de dry-run opnieuw tot er geen
-ontbrekende velden meer zijn. Probeer daarna `--limit 1` live met een goedkope kaart.
+Probeer na het opheffen van de blokkade eerst `--limit 1` live met een goedkope kaart, en controleer je stock.
 
 ## Bestanden
 

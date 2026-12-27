@@ -1,7 +1,3 @@
-// Functies die IN de cardmarket.com-tab draaien (via Runtime.evaluate). Ze worden als tekst
-// meegestuurd, dus ze mogen niets uit deze of een andere module gebruiken: alleen hun argument
-// en de globals van de pagina (document, fetch, DOMParser, AJAX van Cardmarket).
-
 /**
  * Maak de expressie voor Runtime.evaluate: `/*cm:<naam>*\/(<functie>)(/*arg*\/<JSON>/*\/arg*\/, <helpers>)`.
  * Helpers zijn zelfstandige functies die als extra argumenten meegaan. De naam en de arg-markering
@@ -136,130 +132,156 @@ export async function findProduct(a, match) {
 }
 
 /**
- * Het verkoopformulier op de huidige productpagina: openen, controleren en (bij submit) invullen en versturen.
- * a = { fields: [{ key, name, kind, value, required }], hintField, sectionText, idProduct, submit, timeoutMs }
- * Zonder submit verandert er niets aan het formulier; dan meldt hij alleen welke velden er zijn.
+ * Het verkoopformulier van een product: Cardmarket toont dat in de modal "List product"
+ * (/en/<Game>/Modal/Stock_ListProductModal?idProduct=...), niet meer op de productpagina. Het script haalt die
+ * modal op, zet het formulier verborgen in de pagina, vult het in en verstuurt het zoals Cardmarkets eigen
+ * AjaxRequest dat doet: een POST van de formuliervelden naar AJAX.getUrl() + '/' + data-ajax-action. Het antwoord
+ * is XML met een resultType en een systemMessage (beide base64).
+ * a = { fields: [{ key, name, kind, value, required }], hintField, action, modalUrl, idProduct, submit, timeoutMs }
+ * Zonder submit wordt er niets verstuurd; dan meldt hij alleen welke velden het formulier heeft.
  */
 export async function sellForm(a) {
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const sellForms = () => [...document.querySelectorAll('form[data-ajax-action]')]
-    .filter((f) => f.querySelector('input[name="__cmtkn"]'));
-  const findForm = () => sellForms().find((f) => f.elements.namedItem(a.hintField));
-
-  let form = findForm();
-  if (!form) {
-    // De sectie "Sell" openen (knop, tab of kop met die tekst).
-    const want = a.sectionText.toLowerCase();
-    const toggle = [...document.querySelectorAll('button, a, [role="tab"], [data-toggle], [data-bs-toggle], h2, h3')]
-      .find((el) => el.textContent.trim().toLowerCase() === want);
-    if (toggle) {
-      toggle.click();
-      await sleep(800);
-      form = findForm();
+  const text = (html) => new DOMParser().parseFromString(html ?? '', 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
+  const b64 = (s) => {
+    try {
+      return new TextDecoder().decode(Uint8Array.from(atob((s ?? '').trim()), (c) => c.charCodeAt(0)));
+    } catch {
+      return s ?? '';
     }
+  };
+
+  const modal = await fetch(a.modalUrl, { credentials: 'include', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+  if (!modal.ok) {
+    return { ok: false, url: a.modalUrl, error: `modal HTTP ${modal.status}` };
   }
 
-  if (!form) {
+  const doc = new DOMParser().parseFromString(await modal.text(), 'text/html');
+  const source = [...doc.querySelectorAll(`form[data-ajax-action="${a.action}"]`)]
+    .find((f) => f.querySelector('input[name="__cmtkn"]') && f.elements.namedItem(a.hintField));
+  if (!source) {
     return {
       ok: false,
-      url: location.href,
-      error: `geen verkoopformulier (form met data-ajax-action, __cmtkn en veld '${a.hintField}') gevonden. Ingelogd? Klopt de mapping?`,
-      formsOnPage: sellForms().map((f) => f.getAttribute('data-ajax-action')),
+      url: a.modalUrl,
+      error: `geen verkoopformulier (${a.action} met __cmtkn en veld '${a.hintField}') in de modal. Ingelogd? Mag het account verkopen?`,
+      formsOnPage: [...doc.querySelectorAll('form[data-ajax-action]')].map((f) => f.getAttribute('data-ajax-action')),
     };
   }
 
-  const result = {
-    url: location.href,
-    action: form.getAttribute('data-ajax-action'),
-    formFields: [...new Set([...form.elements].filter((e) => e.name).map((e) => `${e.name}:${e.type}`))],
-  };
+  const host = document.createElement('div');
+  host.style.display = 'none';
+  document.body.appendChild(host);
+  try {
+    const form = document.importNode(source, true);
+    host.appendChild(form);
+    const result = {
+      url: a.modalUrl,
+      action: a.action,
+      formFields: [...new Set([...form.elements].filter((e) => e.name).map((e) => `${e.name}:${e.type}`))],
+    };
 
-  const idOnPage = form.elements.namedItem('idProduct')?.value ?? document.querySelector('input[name="idProduct"]')?.value;
-  if (a.idProduct && idOnPage && String(idOnPage) !== String(a.idProduct)) {
-    return { ...result, ok: false, error: `de pagina heeft idProduct ${idOnPage}, verwacht ${a.idProduct}` };
-  }
-
-  const problems = [];
-  const fill = [];
-  for (const f of a.fields) {
-    let el = form.elements.namedItem(f.name);
-    if (el instanceof RadioNodeList) {
-      // Een checkbox met een hidden input van dezelfde naam (waarde 0/1) geeft ook een lijst.
-      el = [...el].find((e) => e.type === 'checkbox') ?? el;
+    const idOnPage = form.elements.namedItem('idAddProduct')?.value ?? form.elements.namedItem('idProduct')?.value;
+    if (a.idProduct && idOnPage && String(idOnPage) !== String(a.idProduct)) {
+      return { ...result, ok: false, error: `het formulier is voor idProduct ${idOnPage}, verwacht ${a.idProduct}` };
     }
 
-    if (!el) {
-      if (f.required) {
-        problems.push(`veld '${f.name}' (${f.key}) ontbreekt`);
+    const problems = [];
+    const fill = [];
+    for (const f of a.fields) {
+      let el = form.elements.namedItem(f.name);
+      if (el instanceof RadioNodeList) {
+        el = [...el].find((e) => e.type === 'checkbox') ?? el;
       }
-      continue;
-    }
 
-    if (el instanceof RadioNodeList) {
-      const radio = [...el].find((r) => r.type === 'radio' && r.value === String(f.value));
-      if (radio) {
-        fill.push(() => { radio.checked = true; return radio; });
-      } else if (f.required) {
-        problems.push(`veld '${f.name}' heeft geen keuze '${f.value}'`);
+      if (!el) {
+        if (f.required) {
+          problems.push(`veld '${f.name}' (${f.key}) ontbreekt`);
+        }
+        continue;
       }
-    } else if (el.type === 'checkbox') {
-      fill.push(() => { el.checked = f.value === true; return el; });
-    } else if (el.tagName === 'SELECT') {
-      if (![...el.options].some((o) => o.value === String(f.value))) {
-        problems.push(`veld '${f.name}' heeft geen optie '${f.value}' (opties: ${[...el.options].map((o) => o.value).join(', ')})`);
+
+      if (el instanceof RadioNodeList) {
+        const radio = [...el].find((r) => r.type === 'radio' && r.value === String(f.value));
+        if (radio) {
+          fill.push(() => { radio.checked = true; });
+        } else if (f.required) {
+          problems.push(`veld '${f.name}' heeft geen keuze '${f.value}'`);
+        }
+      } else if (el.type === 'checkbox') {
+        fill.push(() => { el.checked = f.value === true; });
+      } else if (el.tagName === 'SELECT') {
+        if (![...el.options].some((o) => o.value === String(f.value))) {
+          problems.push(`veld '${f.name}' heeft geen optie '${f.value}' (opties: ${[...el.options].map((o) => o.value).join(', ')})`);
+        } else {
+          fill.push(() => { el.value = String(f.value); });
+        }
       } else {
-        fill.push(() => { el.value = String(f.value); return el; });
+        fill.push(() => { el.value = String(f.value); });
       }
-    } else {
-      fill.push(() => { el.value = String(f.value); return el; });
     }
-  }
 
-  if (problems.length) {
-    return { ...result, ok: false, error: problems.join('; ') };
-  }
+    if (problems.length) {
+      return { ...result, ok: false, error: problems.join('; ') };
+    }
 
-  if (!a.submit) {
-    return { ...result, ok: true, submitted: false };
-  }
+    if (!a.submit) {
+      return { ...result, ok: true, submitted: false };
+    }
 
-  for (const set of fill) {
-    const el = set();
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-  }
+    for (const set of fill) {
+      set();
+    }
 
-  if (typeof window.AJAX?.ajaxSubmitNew !== 'function') {
-    return { ...result, ok: false, error: 'AJAX.ajaxSubmitNew bestaat niet op deze pagina' };
-  }
+    // Vlaggen die de wachtrij niet kent uit, en de instellingen van dit artikel niet als standaard bewaren.
+    for (const name of ['isSigned', 'isAltered', 'saveSettings']) {
+      const el = form.querySelector(`input[type="checkbox"][name="${name}"]`);
+      if (el) {
+        el.checked = false;
+      }
+    }
 
-  // TODO(cardmarket): bevestigen hoe Cardmarket een fout na ajaxSubmitNew toont.
-  const alertSelector = '.alert, [role="alert"]';
-  const errorSelector = '.alert-danger, .alert-warning, .alert-error, .text-danger';
-  const alertsBefore = document.querySelectorAll(alertSelector).length;
-  const errorsBefore = new Set(document.querySelectorAll(errorSelector));
-  let outcome = 'verstuurd';
-  const ret = window.AJAX.ajaxSubmitNew(form);
-  if (ret && typeof ret.then === 'function') {
-    outcome = await Promise.race([
-      Promise.resolve(ret).then(() => 'verstuurd', (e) => `afgewezen: ${e?.statusText ?? e?.message ?? e}`),
-      sleep(a.timeoutMs).then(() => 'time-out'),
-    ]);
-  } else {
-    await sleep(1500);
-  }
+    if (typeof window.AJAX?.formToAjaxParameter !== 'function' || typeof window.AJAX?.getUrl !== 'function') {
+      return { ...result, ok: false, error: 'AJAX.formToAjaxParameter/getUrl bestaat niet op deze pagina' };
+    }
 
-  const text = (e) => e.textContent.replace(/\s+/g, ' ').trim();
-  const alerts = [...document.querySelectorAll(alertSelector)].slice(alertsBefore).map(text).filter(Boolean).slice(0, 3);
-  const errors = [...document.querySelectorAll(errorSelector)]
-    .filter((e) => !errorsBefore.has(e) && e.offsetParent !== null).map(text).filter(Boolean).slice(0, 3);
-  if (outcome !== 'verstuurd' || errors.length) {
-    const reason = outcome !== 'verstuurd' ? `AJAX.ajaxSubmitNew: ${outcome}` : `foutmelding na versturen: ${errors.join(' | ')}`;
-    return { ...result, ok: false, submitted: true, alerts, error: reason };
-  }
+    const params = JSON.parse(window.AJAX.formToAjaxParameter(form));
+    const body = new FormData();
+    for (const [key, value] of Object.entries(params)) {
+      body.append(key, value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : value);
+    }
 
-  return { ...result, ok: true, submitted: true, alerts };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), a.timeoutMs);
+    let xml;
+    try {
+      const post = await fetch(`${window.AJAX.getUrl()}/${a.action}`, { method: 'POST', body, credentials: 'include', signal: controller.signal });
+      if (!post.ok) {
+        return { ...result, ok: false, submitted: true, error: `versturen gaf HTTP ${post.status}` };
+      }
+      xml = new DOMParser().parseFromString(await post.text(), 'application/xml');
+    } catch (error) {
+      return { ...result, ok: false, submitted: true, error: `versturen mislukt: ${error?.name === 'AbortError' ? 'time-out' : error?.message ?? error}` };
+    } finally {
+      clearTimeout(timer);
+    }
+
+    await sleep(200);
+    const resultType = b64(xml.querySelector('resultType')?.textContent).trim().toLowerCase();
+    const message = text(b64(xml.querySelector('systemMessage')?.textContent));
+    const alerts = message ? [message] : [];
+    if (resultType === 'error') {
+      // Cardmarket wees het artikel af (bv. "you are not allowed to sell"): niet verstuurd.
+      return { ...result, ok: false, submitted: false, alerts, error: `Cardmarket weigert: ${message || 'fout zonder melding'}` };
+    }
+
+    return { ...result, ok: true, submitted: true, alerts, resultType };
+  } finally {
+    host.remove();
+  }
 }
+// Functies die IN de cardmarket.com-tab draaien (via Runtime.evaluate). Ze worden als tekst
+// meegestuurd, dus ze mogen niets uit deze of een andere module gebruiken: alleen hun argument
+// en de globals van de pagina (document, fetch, DOMParser, AJAX van Cardmarket).
 
 /**
  * Tel de artikelen van een product in de eigen stock (/en/<Game>/Stock/Offers/Singles?name=...).

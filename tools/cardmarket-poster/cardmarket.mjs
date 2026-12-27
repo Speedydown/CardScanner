@@ -28,13 +28,13 @@ export const LANGUAGE_IDS = Object.freeze({
 });
 
 // =====================================================================================================
-// TODO(cardmarket): VERKOOPFORMULIER-VELDEN — nog uitzoeken met de ingelogde browser.
+// VERKOOPFORMULIER-VELDEN (december 2026 bevestigd met een ingelogde browser).
 //
-// Dit is de ENIGE plek waar de veldnamen en -waarden van het verkoopformulier ("Sell" op de
-// productpagina) staan. Uitzoeken: open een productpagina in de ingelogde Edge, draai
-//   node post-queue.mjs --dry-run --limit 1
-// en kijk bij "formuliervelden op de pagina" welke namen het formulier echt heeft. Pas daarna
-// `name` en de waarden hieronder aan en haal de TODO weg.
+// Cardmarket heeft geen verkoopsectie meer op de productpagina. Het formulier staat in de modal
+// "List product": /en/<Game>/Modal/Stock_ListProductModal?idProduct=<id>, form data-ajax-action
+// "Article_ListProduct" met idAddProduct, amount, idLanguage, idCondition (1..7), comments,
+// isReverseHolo/isFirstEd/isSigned/isAltered (checkbox, waarde X), price en saveSettings.
+// Magic (isFoil) is nog niet live bekeken.
 //
 //   name       : het name-attribuut van het veld in het formulier.
 //   kind       : 'select' | 'checkbox' | 'text' (bepaalt hoe het script het veld zet).
@@ -43,7 +43,7 @@ export const LANGUAGE_IDS = Object.freeze({
 //   required   : moet het veld in het formulier staan? Een checkbox die uit staat, mag ontbreken.
 // =====================================================================================================
 
-// TODO(cardmarket): de echte optiewaarden van de conditie-select (1..7 of 'MT'..'PO'?).
+// idCondition: 1 Mint, 2 Near Mint, 3 Excellent, 4 Good, 5 Light Played, 6 Played, 7 Poor.
 export const CONDITION_VALUES = Object.freeze({
   MT: 1,
   NM: 2,
@@ -54,39 +54,35 @@ export const CONDITION_VALUES = Object.freeze({
   PO: 7,
 });
 
-// TODO(cardmarket): decimaalteken in het prijsveld; op /en/ waarschijnlijk een punt ("1.50").
+// Prijs met een punt ("1.50"), zoals het formulier op /en/ hem verstuurt.
 export function formatPrice(price) {
   return Number(price).toFixed(2);
 }
 
 export const SELL_FORM_FIELDS = Object.freeze({
-  // TODO(cardmarket): veldnaam bevestigen; optiewaarde = idLanguage (1 = Engels, 12 = Nederlands?).
   idLanguage: { name: 'idLanguage', kind: 'select', games: GAMES, value: (item) => LANGUAGE_IDS[item.language] },
-  // TODO(cardmarket): veldnaam bevestigen ('condition' of 'idCondition') en de waarden in CONDITION_VALUES.
-  condition: { name: 'condition', kind: 'select', games: GAMES, value: (item) => CONDITION_VALUES[item.condition] },
-  // TODO(cardmarket): veldnaam bevestigen; alleen Magic heeft foil.
+  condition: { name: 'idCondition', kind: 'select', games: GAMES, value: (item) => CONDITION_VALUES[item.condition] },
+  // TODO(cardmarket): bij Magic nog niet live bekeken; alleen Magic heeft foil.
   isFoil: { name: 'isFoil', kind: 'checkbox', games: ['Magic'], value: (item) => Boolean(item.isFoil) },
-  // TODO(cardmarket): veldnaam bevestigen; alleen Pokemon (1st Edition is géén apart product).
+  // Alleen Pokemon (1st Edition is géén apart product).
   isFirstEd: { name: 'isFirstEd', kind: 'checkbox', games: ['Pokemon'], value: (item) => Boolean(item.isFirstEdition) },
-  // TODO(cardmarket): veldnaam bevestigen; alleen Pokemon (een gewone holo is een eigen product).
+  // Alleen Pokemon (een gewone holo is een eigen product).
   isReverseHolo: { name: 'isReverseHolo', kind: 'checkbox', games: ['Pokemon'], value: (item) => Boolean(item.isReverseHolo) },
-  // TODO(cardmarket): veldnaam bevestigen ('amount' of 'quantity').
   amount: { name: 'amount', kind: 'text', games: GAMES, value: (item) => item.quantity },
-  // TODO(cardmarket): veldnaam bevestigen; zie ook formatPrice.
   price: { name: 'price', kind: 'text', games: GAMES, value: (item) => formatPrice(item.price) },
-  // TODO(cardmarket): veldnaam bevestigen; maximale lengte van de opmerking?
   comments: { name: 'comments', kind: 'text', games: GAMES, value: (item) => item.comment ?? '' },
 });
 
-// TODO(cardmarket): URL die een productpagina op idProduct opent. Werkt die niet, dan zoekt het
-// script op naam (en set) via PRODUCT_SEARCH_PATH.
+// Opent de productpagina op idProduct (bevestigd: stuurt door naar /Products/Singles/<set>/<kaart>).
+// Zonder idProduct zoekt het script op naam (en set) via PRODUCT_SEARCH_PATH.
 export const PRODUCT_BY_ID_PATH = (game, idProduct) => `/en/${game}/Products?idProduct=${encodeURIComponent(idProduct)}`;
 // TODO(cardmarket): zoek-URL bevestigen.
 export const PRODUCT_SEARCH_PATH = (game, name) => `/en/${game}/Products/Search?searchString=${encodeURIComponent(name)}`;
 // Uit de spec; controle na het posten.
 export const STOCK_OFFERS_PATH = (game, name) => `/en/${game}/Stock/Offers/Singles?name=${encodeURIComponent(name)}`;
-// TODO(cardmarket): tekst van de knop/tab die de verkoopsectie op de productpagina opent.
-export const SELL_SECTION_TEXT = 'Sell';
+// De modal met het verkoopformulier van een product, en de action van dat formulier.
+export const LIST_MODAL_PATH = (game, idProduct) => `/en/${game}/Modal/Stock_ListProductModal?idProduct=${encodeURIComponent(idProduct)}`;
+export const SELL_FORM_ACTION = 'Article_ListProduct';
 // =====================================================================================================
 
 /** Het veld waaraan het script het verkoopformulier herkent (naast data-ajax-action en __cmtkn). */
@@ -166,6 +162,7 @@ export function itemUrls(item, base = BASE_URL) {
     byId: item.idProduct > 0 ? base + PRODUCT_BY_ID_PATH(game, item.idProduct) : undefined,
     search: base + PRODUCT_SEARCH_PATH(game, name),
     stock: base + STOCK_OFFERS_PATH(game, name),
+    listModal: item.idProduct > 0 ? base + LIST_MODAL_PATH(game, item.idProduct) : undefined,
   };
 }
 

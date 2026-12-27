@@ -46,9 +46,9 @@ test('CLI --dry-run zonder Edge: haalt de queue op, logt per item het plan en ve
     assert.match(stderr, /Edge is niet bereikbaar/);
     assert.match(stdout, /2 item\(s\) op Queued/);
     assert.match(stdout, /\[1\/2\] #1 Magic \| Lightning Bolt/);
-    assert.match(stdout, /idLanguage=1, condition=3, isFoil=true, amount=2, price="1\.50", comments="kleine kras"/);
+    assert.match(stdout, /idLanguage=1, idCondition=3, isFoil=true, amount=2, price="1\.50", comments="kleine kras"/);
     assert.match(stdout, /\[2\/2\] #2 Pokemon \| Onix/);
-    assert.match(stdout, /idLanguage=12, condition=2, isFirstEd=true, isReverseHolo=false, amount=1, price="0\.40"/);
+    assert.match(stdout, /idLanguage=12, idCondition=2, isFirstEd=true, isReverseHolo=false, amount=1, price="0\.40"/);
     assert.match(stdout, /\/en\/Pokemon\/Stock\/Offers\/Singles\?name=Onix/);
     assert.match(stdout, /POST \/api\/queue\/1\/posted/);
     assert.match(stdout, /Klaar: 0 gepost, 2 gepland/);
@@ -112,26 +112,28 @@ test('live: product zoeken, formulier versturen, controleren in de stock en /pos
     assert.equal(code, 0, c.text());
 
     const names = edge.calls.map((x) => x.name);
-    assert.deepEqual(names, ['loginState', 'findProduct', 'stockOffers', 'markPage', 'Page.navigate', 'pageReady', 'sellForm', 'stockOffers']);
+    assert.deepEqual(names, ['loginState', 'findProduct', 'stockOffers', 'sellForm', 'stockOffers']);
 
     const find = edge.calls.find((x) => x.name === 'findProduct').arg;
     assert.equal(find.byIdUrl, 'https://www.cardmarket.com/en/Magic/Products?idProduct=21192');
     assert.equal(find.setName, 'Magic 2010');
-    assert.equal(edge.calls.find((x) => x.name === 'Page.navigate').arg, productUrl);
+    assert.ok(!edge.calls.some((x) => x.name === 'Page.navigate'), 'geen navigatie meer: het formulier komt uit de modal');
 
     const form = edge.calls.find((x) => x.name === 'sellForm').arg;
     assert.equal(form.submit, true);
     assert.equal(form.idProduct, 21192);
+    assert.equal(form.modalUrl, 'https://www.cardmarket.com/en/Magic/Modal/Stock_ListProductModal?idProduct=21192');
+    assert.equal(form.action, 'Article_ListProduct');
     assert.deepEqual(form.fields.map((f) => [f.name, f.value]), [
-      ['idLanguage', 1], ['condition', 3], ['isFoil', true], ['amount', 2], ['price', '1.50'], ['comments', 'kleine kras'],
+      ['idLanguage', 1], ['idCondition', 3], ['isFoil', true], ['amount', 2], ['price', '1.50'], ['comments', 'kleine kras'],
     ]);
 
     const stock = edge.calls.find((x) => x.name === 'stockOffers').arg;
     assert.equal(stock.url, 'https://www.cardmarket.com/en/Magic/Stock/Offers/Singles?name=Lightning%20Bolt');
     assert.equal(stock.productPath, '/magic/products/singles/magic-2010/lightning-bolt');
 
-    // 6 gepaste acties: minstens 5 pauzes van 0,5 s.
-    assert.ok(Date.now() - started >= 5 * MIN_DELAY_MS - 50, `te snel: ${Date.now() - started} ms`);
+    // 5 gepaste acties: minstens 4 pauzes van 0,5 s.
+    assert.ok(Date.now() - started >= 4 * MIN_DELAY_MS - 50, `te snel: ${Date.now() - started} ms`);
 
     assert.deepEqual(queue.requests.map((r) => `${r.method} ${r.url}`), ['GET /api/queue?status=Queued', 'POST /api/queue/1/posted']);
     assert.match(c.text(), /Klaar: 1 gepost/);
@@ -249,6 +251,26 @@ test('live: fout in de pagina tijdens versturen → /failed met "mogelijk WEL ve
   }
 });
 
+test('live: Cardmarket laat het account niet verkopen → stoppen, niets op Failed', async () => {
+  const queue = await startQueueServer([magicItem(), magicItem({ id: 4 })]);
+  const edge = await startFakeEdge({
+    handlers: {
+      findProduct: () => ({ found: true, url: productUrl, via: 'idProduct', tried: [] }),
+      stockOffers: () => ({ ok: true, count: 0, rows: [] }),
+      sellForm: () => ({ ok: false, submitted: false, alerts: ['An error has occurred, you are not allowed to sell'], error: 'Cardmarket weigert' }),
+    },
+  });
+  try {
+    const c = capture();
+    assert.equal(await run(['--server', queue.url, '--cdp-port', String(edge.port)], c.io), 1);
+    assert.deepEqual(queue.requests.filter((r) => r.url.endsWith('/failed')), [], c.text());
+    assert.match(c.err.join('\n'), /Gestopt bij item #1: Cardmarket laat dit account niet verkopen/);
+    assert.equal(edge.calls.filter((x) => x.name === 'sellForm').length, 1, 'item 4 is niet geprobeerd');
+  } finally {
+    await edge.close();
+    await queue.close();
+  }
+});
 test('live: Edge-tab valt weg tijdens versturen → item op Failed ("mogelijk WEL verstuurd") en stoppen', async () => {
   const queue = await startQueueServer([magicItem(), magicItem({ id: 4 })]);
   const edge = await startFakeEdge({

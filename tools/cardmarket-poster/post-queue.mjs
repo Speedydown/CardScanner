@@ -12,7 +12,7 @@ import { CdpDisconnectedError, DEFAULT_CDP_PORT, EdgeNotRunningError, PageError,
 import {
   GAMES,
   SELL_FORM_HINT_FIELD,
-  SELL_SECTION_TEXT,
+  SELL_FORM_ACTION,
   buildSellFields,
   describeFields,
   describeItem,
@@ -181,7 +181,8 @@ class Cardmarket {
     return this.call('sellForm', sellForm, {
       fields: buildSellFields(item),
       hintField: SELL_FORM_HINT_FIELD,
-      sectionText: SELL_SECTION_TEXT,
+      action: SELL_FORM_ACTION,
+      modalUrl: itemUrls(item).listModal,
       idProduct: item.idProduct || undefined,
       submit,
       timeoutMs: 20_000,
@@ -198,7 +199,7 @@ function logOfflinePlan(item, log) {
   const urls = itemUrls(item);
   log(`    productpagina: ${urls.byId ?? '(geen idProduct)'}${urls.byId ? ', anders ' : ''}zoeken: ${urls.search}`);
   log(`    formulier:     ${describeFields(buildSellFields(item))}`);
-  log(`    versturen:     AJAX.ajaxSubmitNew(form) in de sectie '${SELL_SECTION_TEXT}'`);
+  log(`    versturen:     ${SELL_FORM_ACTION} uit ${urls.listModal ?? '(geen idProduct)'}`);
   log(`    controle:      ${urls.stock}`);
   log(`    daarna:        POST /api/queue/${item.id}/posted (bij een fout /failed met de reden)`);
 }
@@ -234,7 +235,9 @@ async function processItem(item, { cm, api, dryRun, log }) {
     }
   }
 
-  await cm.navigate(product.url);
+  if (!urls.listModal) {
+    throw new ItemError('geen idProduct: het verkoopformulier (List product) opent alleen op idProduct');
+  }
 
   // Vanaf hier kan het formulier verstuurd zijn: een fout betekent "mogelijk WEL verstuurd".
   let form;
@@ -255,6 +258,12 @@ async function processItem(item, { cm, api, dryRun, log }) {
     log(`    meldingen:     ${form.alerts.join(' | ')}`);
   }
 
+  if (!form?.ok && form?.alerts?.some((a) => /not allowed to sell|suspended/i.test(a))) {
+    // Het account mag niet verkopen: dat geldt voor elk item. Stoppen; het item blijft op Queued.
+    throw new Error(`Cardmarket laat dit account niet verkopen (${form.alerts.join(' | ')}). ` +
+      'Kijk bij Account op cardmarket.com; daar staat waarom (bv. "suspended from selling").');
+  }
+
   if (!form?.ok) {
     const forms = form?.formsOnPage?.length ? ` Formulieren op de pagina: ${form.formsOnPage.join(', ')}` : '';
     const message = `verkoopformulier: ${form?.error ?? 'onbekend'}.${forms}`;
@@ -262,7 +271,7 @@ async function processItem(item, { cm, api, dryRun, log }) {
   }
 
   if (dryRun) {
-    log(`    dry-run:       formulier gevonden; zou versturen met AJAX.ajaxSubmitNew en controleren via ${urls.stock}`);
+    log(`    dry-run:       formulier gevonden; zou versturen met ${SELL_FORM_ACTION} en controleren via ${urls.stock}`);
     return 'gepland';
   }
 
