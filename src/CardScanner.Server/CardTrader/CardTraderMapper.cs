@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 using CardScanner.Core;
 using CardScanner.Server.Data;
 using CardScanner.Server.Sales;
@@ -138,7 +138,13 @@ public static class CardTraderMapper
             return (null, $"taal {item.Language} kan niet bij deze kaart op CardTrader");
         }
 
-        if (!SetFlag(props, Find(n => n.EndsWith("_foil") || n == "foil"), item.IsFoil))
+        // Bij Pokémon betekent IsFoil "holo": dat is bij CardTrader een eigen blueprint (gevonden via het Cardmarket-
+        // product), geen property. Alleen als de blueprint wel een foil-property heeft, zetten we die.
+        var foil = Find(n => n.EndsWith("_foil") || n == "foil");
+        if (item.Game == Game.Pokemon && foil is null)
+        {
+        }
+        else if (!SetFlag(props, foil, item.IsFoil))
         {
             return (null, "foil kan niet bij deze kaart op CardTrader");
         }

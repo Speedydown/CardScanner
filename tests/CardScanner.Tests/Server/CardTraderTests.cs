@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 using CardScanner.Core;
 using CardScanner.Server.CardTrader;
 using CardScanner.Server.Data;
@@ -78,6 +78,19 @@ public sealed class CardTraderTests : IAsyncLifetime
         var foilMagic = Item(Game.Magic, 21192, Condition.NM);
         foilMagic.IsReverseHolo = true;
         Assert.Contains("reverse holo", CardTraderMapper.BuildProperties(foilMagic, MagicBlueprint()).Error);
+    }
+
+    [Fact]
+    public void A_pokemon_holo_needs_no_foil_property_but_a_magic_foil_does()
+    {
+        var holo = Item(Game.Pokemon, 274981, Condition.NM);
+        holo.IsFoil = true;
+        Assert.Null(CardTraderMapper.BuildProperties(holo, PokemonBlueprint()).Error);
+
+        var magicFoil = Item(Game.Magic, 21192, Condition.NM);
+        magicFoil.IsFoil = true;
+        var (props, _) = CardTraderMapper.BuildProperties(magicFoil, MagicBlueprint());
+        Assert.True(props!["mtg_foil"]!.GetValue<bool>());
     }
 
     [Fact]
