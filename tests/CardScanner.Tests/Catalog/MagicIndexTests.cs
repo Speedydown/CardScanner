@@ -109,4 +109,85 @@ public sealed class MagicIndexTests
         Assert.Empty(Index.Search("  "));
         Assert.Equal(2, Index.Search("lightning", limit: 2).Count);
     }
+
+    // ---- Als de set van Claude niet klopt ----
+
+    private static readonly MagicIndex Old = new(
+    [
+        // Legions (145) en Scourge (143), Darksteel en Fifth Dawn (165): buursets die Claude verwisselt.
+        new MagicCard("Skinthinner", "lgn", "Legions", "80", 2061, null, new DateOnly(2003, 2, 3)),
+        new MagicCard("Filler", "lgn", "Legions", "145", 2100, null, new DateOnly(2003, 2, 3)),
+        new MagicCard("Skinthinner", "plst", "The List", "LGN-80", 792919, null, new DateOnly(2021, 1, 1)),
+        new MagicCard("Skinthinner", "c19", "Commander 2019", "129", 391747, null, new DateOnly(2019, 8, 23)),
+        new MagicCard("Death's-Head Buzzard", "scg", "Scourge", "63", 1056, null, new DateOnly(2003, 5, 26)),
+        new MagicCard("Death's-Head Buzzard", "a25", "Masters 25", "84", 319491, null, new DateOnly(2018, 3, 16)),
+        new MagicCard("Filler", "scg", "Scourge", "143", 1100, null, new DateOnly(2003, 5, 26)),
+        new MagicCard("Cackling Imp", "5dn", "Fifth Dawn", "44", 540, null, new DateOnly(2004, 6, 4)),
+        new MagicCard("Cackling Imp", "ddc", "Duel Decks: Divine vs. Demonic", "41", 20845, null, new DateOnly(2009, 4, 10)),
+        new MagicCard("Something", "dst", "Darksteel", "44", 470, null, new DateOnly(2004, 2, 6)),
+        new MagicCard("Shock", "7ed", "Seventh Edition", "227", 2989, null, new DateOnly(2001, 4, 11)),
+        new MagicCard("Shock", "msc", "Marvel Super Heroes Commander", "809", 892164, null, new DateOnly(2026, 6, 1)),
+        new MagicCard("Other", "ody", "Odyssey", "227", 4000, null, new DateOnly(2001, 10, 1)),
+        new MagicCard("Firewake Sliver", "cmm", "Commander Masters", "923", 722840, null, new DateOnly(2023, 8, 4)),
+        new MagicCard("Firewake Sliver", "tsp", "Time Spiral", "238", 13833, null, new DateOnly(2006, 10, 6)),
+        new MagicCard("Firewake Sliver", "tsr", "Time Spiral Remastered", "252", 547801, null, new DateOnly(2021, 3, 19)),
+        new MagicCard("Filler", "plc", "Planar Chaos", "1", 14000, null, new DateOnly(2007, 2, 2)),
+    ]);
+
+    [Fact]
+    public void Neighbour_set_with_the_right_number_finds_the_original_not_a_reprint()
+    {
+        // Claude: Scourge 80/143, maar Skinthinner is Legions 80.
+        var skin = Old.Match(new CardQuery(Game.Magic, "Skinthinner", "scg", "Scourge", "80/143"));
+        Assert.Equal("LGN", skin[0].SetCode);
+        Assert.Equal(0.9, skin[0].Confidence);
+
+        Assert.Equal("SCG", Old.Match(new CardQuery(Game.Magic, "Death's-Head Buzzard", "lgn", "Legions", "63/143"))[0].SetCode);
+        Assert.Equal("5DN", Old.Match(new CardQuery(Game.Magic, "Cackling Imp", "dst", "Darksteel", "44/165"))[0].SetCode);
+    }
+
+    [Fact]
+    public void Claudes_alternative_set_and_number_are_tried()
+    {
+        var query = new CardQuery(Game.Magic, "Shock", "ody", "Odyssey", "227/350",
+            [new RecognitionAlternative { Name = "Shock", SetCode = "7ed", CollectorNumber = "227/350", Confidence = 0.15 }]);
+
+        var shock = Assert.Single(Old.Match(query));
+
+        Assert.Equal("7ED", shock.SetCode);
+        Assert.Equal(0.9, shock.Confidence);
+    }
+
+    [Fact]
+    public void Without_a_number_an_alternative_set_name_is_used()
+    {
+        // Claude: Planar Chaos (fout, geen nummer), alternatief "Time Spiral".
+        var query = new CardQuery(Game.Magic, "Firewake Sliver", "plc", "Planar Chaos", null,
+            [new RecognitionAlternative { Name = "Firewake Sliver", SetCode = "Time Spiral", Confidence = 0.1 }]);
+
+        Assert.Equal("TSP", Old.Match(query)[0].SetCode);
+    }
+
+    [Fact]
+    public void Name_only_puts_the_printing_closest_to_the_named_set_first_and_reprints_last()
+    {
+        // Genoemde set (Planar Chaos, 2007) bestaat voor deze kaart niet: Time Spiral (2006) ligt het dichtst bij.
+        var sliver = Old.Match(new CardQuery(Game.Magic, "Firewake Sliver", "plc", "Planar Chaos"));
+        Assert.Equal(["TSP", "TSR", "CMM"], sliver.Select(c => c.SetCode));
+
+        // Zonder set: The List achteraan.
+        var skin = Old.Match(new CardQuery(Game.Magic, "Skinthinner"));
+        Assert.Equal("PLST", skin[^1].SetCode);
+    }
+
+    [Theory]
+    [InlineData("plst", true)]
+    [InlineData("pmei", true)]
+    [InlineData("sld", true)]
+    [InlineData("7ed", false)]
+    [InlineData("lgn", false)]
+    public void Reprint_and_promo_sets_are_recognized(string set, bool reprint) => Assert.Equal(reprint, MagicIndex.IsReprintSet(set));
+
+    [Fact]
+    public void Printed_total_is_the_highest_plain_number() => Assert.Equal(145, Old.PrintedTotal("lgn"));
 }

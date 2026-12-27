@@ -15,6 +15,8 @@ public sealed class MagicIndex
     private readonly Dictionary<string, HashSet<string>> _setCodesByName = new(StringComparer.Ordinal);
     private readonly HashSet<string> _setCodes = new(StringComparer.Ordinal);
     private readonly List<(string Name, MagicCard Card)> _searchList = [];
+    private readonly Dictionary<string, int> _printedTotal = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateOnly> _setReleased = new(StringComparer.Ordinal);
 
     public MagicIndex(IEnumerable<MagicCard> cards)
     {
@@ -23,6 +25,16 @@ public sealed class MagicIndex
             Count++;
             _setCodes.Add(card.SetCode);
             _bySetNumber.TryAdd((card.SetCode, CardText.NormalizeNumber(card.CollectorNumber)), card);
+            if (int.TryParse(card.CollectorNumber, out var numeric) && numeric > (_printedTotal.GetValueOrDefault(card.SetCode)))
+            {
+                _printedTotal[card.SetCode] = numeric;
+            }
+
+            if (card.ReleasedAt is { } released && (!_setReleased.TryGetValue(card.SetCode, out var known) || released < known))
+            {
+                _setReleased[card.SetCode] = released;
+            }
+
 
             var setName = CardText.NormalizeName(card.SetName);
             if (!_setCodesByName.TryGetValue(setName, out var codes))
@@ -95,23 +107,36 @@ public sealed class MagicIndex
         _byName.GetValueOrDefault(CardText.NormalizeName(name)) ?? (IReadOnlyList<MagicCard>)[];
 
     /// <summary>Kandidaten voor een herkende kaart, beste eerst.</summary>
+    /// <remarks>
+    /// Claude leest het nummer meestal goed maar noemt soms de buurset (Legions i.p.v. Scourge, Darksteel i.p.v. Fifth
+    /// Dawn). Daarom: set + nummer van Claude en zijn alternatieven, dan naam + nummer over alle printings (met het juiste
+    /// totaal achter de schuine streep eerst), dan naam + genoemde set, en als laatste alle printings op naam, de printing
+    /// die qua uitgiftedatum het dichtst bij de genoemde set ligt eerst en herdrukken/promo's achteraan.
+    /// </remarks>
     public List<CardCandidate> Match(CardQuery query)
     {
-        var sets = ResolveSetCodes(query.SetCode, query.SetName);
         var name = CardText.NormalizeName(query.Name);
+        var alternatives = (query.Alternatives ?? []).OrderByDescending(a => a.Confidence).ToList();
+        var primarySets = ResolveSetCodes(query.SetCode, query.SetName);
+        var altSets = alternatives
+            .Select(a => (Sets: ResolveSetCodesLoose(a.SetCode, a.SetName), Number: a.CollectorNumber ?? query.CollectorNumber))
+            .ToList();
 
-        // 1. Setcode + collector number: één exacte printing.
-        if (!string.IsNullOrWhiteSpace(query.CollectorNumber))
+        // 1. Setcode + collector number: één exacte printing (Claude, dan zijn alternatieven).
+        var tries = new List<(IReadOnlySet<string> Sets, string? Number, double Confidence)> { (primarySets, query.CollectorNumber, 1.0) };
+        tries.AddRange(altSets.Select(a => (a.Sets, a.Number, 0.9)));
+        foreach (var (sets, number, confidence) in tries)
         {
+            if (string.IsNullOrWhiteSpace(number))
+            {
+                continue;
+            }
+
             foreach (var set in sets)
             {
-                if (FindBySetAndNumber(set, query.CollectorNumber) is { } card)
+                if (FindBySetAndNumber(set, number) is { } card && (name.Length == 0 || NameMatches(card, name)))
                 {
-                    var nameMatches = name.Length == 0 || NameMatches(card, name);
-                    if (nameMatches)
-                    {
-                        return [ToCandidate(card, 1.0)];
-                    }
+                    return [ToCandidate(card, confidence)];
                 }
             }
         }
@@ -123,9 +148,35 @@ public sealed class MagicIndex
 
         var printings = FindByName(name);
 
-        // 2. Naam + set.
-        if (sets.Count > 0)
+        // 2. Naam + collector number over alle printings: de set klopte niet, het nummer wel.
+        var numbers = alternatives.Select(a => a.CollectorNumber).Prepend(query.CollectorNumber)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .ToList();
+        foreach (var raw in numbers)
         {
+            var number = CardText.NormalizeNumber(raw);
+            var total = CardText.NumberTotal(raw);
+            var sameNumber = printings
+                .Where(c => CardText.NormalizeNumber(c.CollectorNumber) == number)
+                .OrderBy(c => IsReprintSet(c.SetCode) ? 1 : 0)
+                .ThenBy(c => total is int t && PrintedTotal(c.SetCode) == t ? 0 : 1)
+                .ThenBy(c => DistanceInDays(c, primarySets))
+                .ToList();
+            if (sameNumber.Count > 0)
+            {
+                var confidence = sameNumber.Count == 1 ? 0.9 : 0.8;
+                return sameNumber.Take(MaxCandidates).Select((c, i) => ToCandidate(c, i == 0 ? confidence : 0.5)).ToList();
+            }
+        }
+
+        // 3. Naam + set (eerst die van Claude, dan de sets van zijn alternatieven).
+        foreach (var sets in altSets.Select(a => a.Sets).Prepend(primarySets))
+        {
+            if (sets.Count == 0)
+            {
+                continue;
+            }
+
             var inSet = printings.Where(c => sets.Contains(c.SetCode)).ToList();
             if (inSet.Count > 0)
             {
@@ -134,9 +185,64 @@ public sealed class MagicIndex
             }
         }
 
-        // 3. Alleen naam: alle printings als kandidaten.
+        // 4. Alleen naam: alle printings, die het dichtst bij de genoemde set(s) in tijd eerst, herdrukken achteraan.
+        var named = primarySets.Concat(altSets.SelectMany(a => a.Sets)).ToHashSet(StringComparer.Ordinal);
         var nameOnly = printings.Count == 1 ? 0.6 : 0.3;
-        return printings.Take(MaxCandidates).Select(c => ToCandidate(c, nameOnly)).ToList();
+        var ordered = named.Count == 0
+            ? printings.OrderBy(c => IsReprintSet(c.SetCode) ? 1 : 0).ToList() // stabiel: verder de bestaande volgorde
+            : printings.OrderBy(c => IsReprintSet(c.SetCode) ? 1 : 0).ThenBy(c => DistanceInDays(c, named)).ToList();
+        return ordered.Take(MaxCandidates).Select(c => ToCandidate(c, nameOnly)).ToList();
+    }
+
+    /// <summary>Als <see cref="ResolveSetCodes"/>, maar ook voor "Neo Genesis (Unlimited)"-achtige tekst van een alternatief.</summary>
+    public IReadOnlySet<string> ResolveSetCodesLoose(string? setCode, string? setName)
+    {
+        var exact = ResolveSetCodes(setCode, setName);
+        if (exact.Count > 0)
+        {
+            return exact;
+        }
+
+        // Een alternatief heeft vaak alleen "set": dat kan een code of een naam zijn.
+        var asName = ResolveSetCodes(null, setCode);
+        if (asName.Count > 0)
+        {
+            return asName;
+        }
+
+        var text = setCode ?? setName;
+        var open = text?.IndexOf('(') ?? -1;
+        return open > 0 ? ResolveSetCodes(text![..open].Trim(), text[..open].Trim()) : exact;
+    }
+
+    /// <summary>
+    /// Herdruk-, lijst- en promosets die zelden de bedoelde printing zijn: The List, Secret Lair, Mystery Booster en de
+    /// promosets (vier letters die met een p beginnen, zoals pmei).
+    /// </summary>
+    public static bool IsReprintSet(string setCode) =>
+        setCode is "plst" or "sld" or "slc" or "mb1" or "mb2" or "fmb1" or "cmb1" or "cmb2" or "sunf"
+        || (setCode.Length == 4 && setCode[0] == 'p');
+
+    /// <summary>Het hoogste gewone (numerieke) collector number in een set, als benadering van het gedrukte totaal.</summary>
+    public int? PrintedTotal(string setCode) => _printedTotal.TryGetValue(setCode, out var total) ? total : null;
+
+    private double DistanceInDays(MagicCard card, IReadOnlySet<string> sets)
+    {
+        if (card.ReleasedAt is not { } released || sets.Count == 0)
+        {
+            return double.MaxValue;
+        }
+
+        var best = double.MaxValue;
+        foreach (var set in sets)
+        {
+            if (_setReleased.TryGetValue(set, out var setDate))
+            {
+                best = Math.Min(best, Math.Abs(released.DayNumber - setDate.DayNumber));
+            }
+        }
+
+        return best;
     }
 
     /// <summary>Zoeken op (een deel van) de naam, voor handmatig corrigeren. Exacte naam eerst, dan begint-met, dan bevat.</summary>
