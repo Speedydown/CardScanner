@@ -106,7 +106,7 @@ De afbeelding komt van TCGdex: `{image}/high.png`, zonder key.
 
 ## Secrets (nooit in git; de repo is publiek)
 
-- Op server: `C:\CardScanner\appsettings.Production.json` (git-ignored) met `ConnectionStrings:CardScanner`, `Claude:OAuthToken` en eventueel `Anthropic:ApiKey`. Environment variables als alternatief: `CARDSCANNER_DB`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`.
+- Op server: `C:\CardScanner\appsettings.Production.json` (git-ignored) met `ConnectionStrings:CardScanner`, `Claude:OAuthToken`, `CardmarketMail:Password` en eventueel `Anthropic:ApiKey`. Environment variables als alternatief: `CARDSCANNER_DB`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`.
 - Op de dev-pc: `%USERPROFILE%\.cardscanner\appsettings.Production.json`.
 
 ## Deploy
@@ -152,6 +152,13 @@ Het skelet staat er (Node 22+, ESM, geen dependencies; werkwijze in `tools/cardm
 - De veldnamen en -waarden staan op één plek, in het blok `TODO(cardmarket): VERKOOPFORMULIER-VELDEN` in `cardmarket.mjs`. Ze zijn nog niet bevestigd. `--dry-run` met een ingelogde Edge toont de echte velden van het formulier.
 - Gaat er iets mis, dan meldt het script `/failed` met de reden. Is het formulier wel verstuurd maar het artikel niet in de stock teruggevonden, dan staat dat in de reden. Controleer dan eerst de stock voordat je het item opnieuw in de queue zet. Draait Edge niet, dan krijg je een melding met exitcode 2 en blijft de queue onaangeroerd. Bij `--dry-run` volgt alleen het plan per item.
 - Tests: `node --test "test/*.test.mjs"` in `tools/cardmarket-poster`, met een nep-Edge (CDP via WebSocket) en een nep-queue.
+
+## Verkopen uit de mail (Cardmarket)
+
+- De service leest elke 10 minuten via IMAP (alleen-lezen) de mails van `noreply@cardmarket.com` van de laatste 14 dagen (`CardmarketMail`: Host `imap.transip.email`, Port 993, User, Password, Folder `INBOX`, PollMinutes, SinceDays). Zonder User/Password staat het uit.
+- `Shipment N for Koper: SOLD`: elke regel onder Contents (`1x Naam (Uitbreiding) - Zeldzaamheid - Taal - Conditie [- Foil/Reverse Holo/First Edition] prijs EUR`) wordt afgeboekt van het voorraaditem met dezelfde naam, conditie, taal en vlaggen; bij meer kandidaten wint de juiste uitbreiding, dan Posted, dan de dichtstbijzijnde prijs. Sale met Channel `Cardmarket` en ExternalRef `zending/regel`, dus twee keer lezen boekt niets dubbel. Regels zonder voorraaditem komen in het log en in `GET /api/sales/mail`.
+- `... Cancelled` / `... has been cancelled`: de verkopen van die zending worden teruggedraaid (item terug op Posted).
+- `POST /api/sales/mail/sync` leest meteen. Wachtwoord zetten: `. .\deploy\Deploy-Server.ps1; Set-CardmarketMailPassword` (vraagt het verborgen).
 
 ## Niet-doelen
 

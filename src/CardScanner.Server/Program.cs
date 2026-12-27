@@ -7,6 +7,7 @@ using CardScanner.Server.Network;
 using CardScanner.Server.Pricing;
 using CardScanner.Server.Queue;
 using CardScanner.Server.Recognition;
+using CardScanner.Server.Sales;
 using CardScanner.Server.Scanning;
 using Serilog;
 
@@ -39,6 +40,11 @@ builder.Services.AddHttpClient(CandidatePicker.HttpClientName, http =>
     http.DefaultRequestHeaders.Accept.ParseAdd("image/*");
 });
 builder.Services.AddScoped<QueueService>();
+builder.Services.Configure<CardmarketMailOptions>(builder.Configuration.GetSection(CardmarketMailOptions.SectionName));
+builder.Services.AddScoped<CardmarketSaleBooker>();
+builder.Services.AddSingleton<ICardmarketMailSource, ImapCardmarketMailSource>();
+builder.Services.AddSingleton<CardmarketMailSync>();
+builder.Services.AddHostedService<CardmarketMailWatcher>();
 
 var app = builder.Build();
 
@@ -59,6 +65,7 @@ app.MapCardCatalogEndpoints();
 app.MapPriceEndpoints();
 app.MapScanEndpoints();
 app.MapQueueEndpoints();
+app.MapCardmarketMailEndpoints();
 
 app.Run();
 

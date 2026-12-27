@@ -113,6 +113,21 @@ function Set-CardScannerSetting {
     }
 }
 
+function Set-CardmarketMailPassword {
+    <#
+    .SYNOPSIS
+        Vraagt (verborgen) het IMAP-wachtwoord van de mailbox met de Cardmarket-mails en zet het op server.
+        De server leest dan elke 10 minuten de verkoopmails en boekt verkochte kaarten af.
+    .EXAMPLE
+        . .\deploy\Deploy-Server.ps1; Set-CardmarketMailPassword
+    #>
+    param([string]$User = 'speedy@speedydown.nl', [string]$ComputerName = 'server')
+    $secure = Read-Host -AsSecureString "IMAP-wachtwoord van $User"
+    $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+    Set-CardScannerSetting -ComputerName $ComputerName -Values @{ 'CardmarketMail:User' = $User; 'CardmarketMail:Password' = $plain } -Restart
+    Write-Host 'Opgeslagen; de service is herstart. Controle: Invoke-RestMethod -Method Post http://server:5090/api/sales/mail/sync'
+}
+
 function Invoke-CardScannerRequest {
     <# Statuscode + body van een GET, ook bij 4xx/5xx (Windows PowerShell 5.1 gooit dan een exceptie). #>
     param([string]$Uri)

@@ -106,6 +106,41 @@ public sealed class QueueService(CardScannerDbContext db, TimeProvider timeProvi
         return QueueOutcome.Ok(item);
     }
 
+    /// <summary>
+    /// Draait verkopen terug (bv. een geannuleerde Cardmarket-bestelling): de Sales met dit kanaal en een ExternalRef
+    /// die met <paramref name="externalRefPrefix"/> begint verdwijnen en de exemplaren komen terug in de voorraad.
+    /// Een item dat helemaal verkocht was, staat daarna weer op Posted (Cardmarket zet het artikel terug in de stock).
+    /// Geeft het aantal teruggedraaide verkopen.
+    /// </summary>
+    public async Task<int> RevertSalesAsync(string channel, string externalRefPrefix, CancellationToken ct)
+    {
+        var sales = await db.Sales.Include(s => s.QueueItem)
+            .Where(s => s.Channel == channel && s.ExternalRef != null && s.ExternalRef.StartsWith(externalRefPrefix))
+            .ToListAsync(ct);
+        foreach (var sale in sales)
+        {
+            if (sale.QueueItem is { } item)
+            {
+                if (item.Status == QueueStatus.Sold)
+                {
+                    item.Status = item.PostedAt is null ? QueueStatus.Queued : QueueStatus.Posted;
+                    item.Quantity = sale.Quantity;
+                    item.SoldAt = null;
+                    item.SoldVia = null;
+                }
+                else
+                {
+                    item.Quantity += sale.Quantity;
+                }
+            }
+
+            db.Sales.Remove(sale);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return sales.Count;
+    }
+
     /// <summary>De verkopen, nieuwste eerst; optioneel vanaf een datum.</summary>
     public async Task<List<SaleDto>> ListSalesAsync(DateTime? from, CancellationToken ct)
     {
