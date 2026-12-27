@@ -2,6 +2,7 @@ using CardScanner.App.Services;
 using CardScanner.App.ViewModels;
 using CardScanner.Core;
 using CommunityToolkit.Mvvm.Messaging;
+using NSubstitute;
 
 namespace CardScanner.Tests.App;
 
@@ -354,7 +355,7 @@ public sealed class AppViewModelTests : IDisposable
         await scan.ReviewNextCommand.ExecuteAsync(null);
         Assert.Equal(AppTab.Result, _app.Navigation.Visited.Last());
         Assert.Equal("3", _app.Editor.QuantityText);
-        Assert.Equal("/cache/camera.jpg", _app.Editor.OwnPhoto);
+        Assert.Equal("/appdata/scanqueue/1.jpg", _app.Editor.OwnPhoto); // de bewaarde kopie, niet de cache
 
         await _app.Editor.SaveCommand.ExecuteAsync(null);
         Assert.Equal(AppTab.Scan, _app.Navigation.Visited.Last());
@@ -510,7 +511,7 @@ public sealed class AppViewModelTests : IDisposable
         Assert.Equal(callsBefore + 2, _app.Factory.Recognizer.Calls);
         Assert.Equal("2 klaar om te bekijken", scan.Queue.SummaryText);
         var first = jobs[0];
-        Assert.Equal("/cache/galerij.jpg", first.Back?.LocalPath); // achterkant gaat mee naar Claude
+        Assert.Equal("/appdata/scanqueue/2.jpg", first.Back?.LocalPath); // achterkant gaat mee naar Claude
         Assert.Null(jobs[1].Back);
         Assert.Equal("Lightning Bolt", first.Title);
         Assert.StartsWith("Magic 2010 (M10) #146", first.Subtitle);
@@ -522,7 +523,7 @@ public sealed class AppViewModelTests : IDisposable
         Assert.Equal([AppTab.Result], _app.Navigation.Visited);
         Assert.Equal("Lightning Bolt", _app.Editor.Name);
         Assert.Equal("3", _app.Editor.QuantityText);
-        Assert.Equal("/cache/camera.jpg", _app.Editor.OwnPhoto);
+        Assert.Equal("/appdata/scanqueue/1.jpg", _app.Editor.OwnPhoto);
 
         // Een half gemaakte volgende scan blijft staan als een kaart uit de scanwachtrij in de wachtrij gaat.
         _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.Gallery);
@@ -568,6 +569,168 @@ public sealed class AppViewModelTests : IDisposable
         Assert.False(scan.HasFront);
         Assert.Equal("1", scan.QuantityText);
     }
+
+    // ---- Scanwachtrij bewaren op het toestel ----
+
+    [Fact]
+    public void Scan_queue_survives_a_new_instance_with_the_same_store() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var queue = _app.ScanQueue;
+        queue.Add(new PhotoFile("/cache/a.jpg", FakePhotos.Jpeg), new PhotoFile("/cache/b.jpg", FakePhotos.Jpeg), 3, Game.Magic);
+        queue.Add(new PhotoFile("/cache/c.jpg", FakePhotos.Jpeg), 2, null);
+        await queue.Idle;
+        var callsBefore = _app.Factory.Recognizer.Calls;
+
+        // "App opnieuw gestart": een nieuwe scanwachtrij met dezelfde opslag.
+        var restarted = new ScanQueue(_app.Api, new StrongReferenceMessenger(), _app.ScanStore);
+        restarted.Restore();
+        await restarted.Idle;
+
+        Assert.Equal([1, 2], restarted.Jobs.Select(j => j.Number));
+        Assert.Equal([3, 2], restarted.Jobs.Select(j => j.Quantity));
+        Assert.Equal([Game.Magic, null], restarted.Jobs.Select(j => j.GameHint));
+        Assert.All(restarted.Jobs, j => Assert.Equal(ScanJobStatus.Done, j.Status));
+        Assert.Equal(queue.Jobs.Select(j => j.Result!.ScanId), restarted.Jobs.Select(j => j.Result!.ScanId));
+        Assert.Equal("Lightning Bolt", restarted.Jobs[0].Title);
+        Assert.Equal(FakePhotos.Jpeg, restarted.Jobs[0].Photo.Jpeg);
+        Assert.Equal(FakePhotos.Jpeg, restarted.Jobs[0].Back?.Jpeg);
+        Assert.Equal("/appdata/scanqueue/2.jpg", restarted.Jobs[0].Back?.LocalPath);
+        Assert.Null(restarted.Jobs[1].Back);
+        Assert.StartsWith("/appdata/", restarted.Jobs[0].Thumbnail);
+        Assert.Equal("2 klaar om te bekijken", restarted.SummaryText);
+        Assert.Equal(3, restarted.NextNumber);
+        Assert.Equal(callsBefore, _app.Factory.Recognizer.Calls); // herkende foto's niet opnieuw naar Claude
+    });
+
+    [Fact]
+    public void A_job_that_was_recognizing_is_waiting_again_after_loading_and_gets_recognized() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var store = _app.ScanStore;
+        var photo = store.SavePhoto(FakePhotos.Jpeg);
+        // De app stopte terwijl Claude met deze foto bezig was.
+        store.Save([new StoredScanJob(7, 4, null, photo, null, nameof(ScanJobStatus.Recognizing), null, null)]);
+        var callsBefore = _app.Factory.Recognizer.Calls;
+
+        var queue = new ScanQueue(_app.Api, new StrongReferenceMessenger(), store);
+        queue.Restore();
+        await queue.Idle;
+
+        var job = Assert.Single(queue.Jobs);
+        Assert.Equal(7, job.Number);
+        Assert.Equal(4, job.Quantity);
+        Assert.Equal(8, queue.NextNumber);
+        Assert.Equal(ScanJobStatus.Done, job.Status);
+        Assert.Equal("Lightning Bolt", job.Title);
+        Assert.Equal(callsBefore + 1, _app.Factory.Recognizer.Calls);
+        var saved = Assert.Single(store.Jobs);
+        Assert.Equal(nameof(ScanJobStatus.Done), saved.Status);
+        Assert.Equal(job.Result!.ScanId, saved.Result?.ScanId);
+    });
+
+    [Fact]
+    public void Restoring_resets_recognizing_to_waiting_before_processing() => UiThread.Run(async () =>
+    {
+        var store = _app.ScanStore;
+        store.Save(
+        [
+            new StoredScanJob(1, 1, null, store.SavePhoto(FakePhotos.Jpeg), null, nameof(ScanJobStatus.Failed), null, "Kapot."),
+            new StoredScanJob(2, 1, null, store.SavePhoto(FakePhotos.Jpeg), null, nameof(ScanJobStatus.Recognizing), null, null),
+            new StoredScanJob(3, 1, null, "/appdata/scanqueue/weg.jpg", null, nameof(ScanJobStatus.Waiting), null, null),
+        ]);
+        var api = Substitute.For<ICardScannerApi>();
+        api.ScanAsync(Arg.Any<byte[]>(), Arg.Any<byte[]?>(), Arg.Any<Game?>(), Arg.Any<CancellationToken>())
+            .Returns(new TaskCompletionSource<ScanResult>().Task); // Claude blijft bezig
+
+        var queue = new ScanQueue(api, new StrongReferenceMessenger(), store);
+        queue.Restore();
+
+        // Foto 3 is kwijt en valt weg; foto 2 is weer aan de beurt (de enige die wachtte), foto 1 blijft mislukt.
+        Assert.Equal([1, 2], queue.Jobs.Select(j => j.Number));
+        Assert.Equal(ScanJobStatus.Failed, queue.Jobs[0].Status);
+        Assert.Contains("Kapot.", queue.Jobs[0].StatusText);
+        Assert.Equal(ScanJobStatus.Recognizing, queue.Jobs[1].Status);
+        await api.Received(1).ScanAsync(Arg.Any<byte[]>(), Arg.Any<byte[]?>(), Arg.Any<Game?>(), Arg.Any<CancellationToken>());
+        Assert.Equal(2, store.Jobs.Count);
+    });
+
+    [Fact]
+    public void A_saved_or_removed_job_disappears_from_the_store_with_its_photos() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var scan = _app.CreateScan();
+        var store = _app.ScanStore;
+        var saved = scan.Queue.Add(new PhotoFile("/cache/a.jpg", FakePhotos.Jpeg), new PhotoFile("/cache/b.jpg", FakePhotos.Jpeg), 1, null);
+        var removed = scan.Queue.Add(new PhotoFile("/cache/c.jpg", FakePhotos.Jpeg), 1, null);
+        await scan.Queue.Idle;
+        Assert.Equal(2, store.Jobs.Count);
+        Assert.Equal(3, store.Photos.Count);
+
+        // Opgeslagen in de wachtrij op de server.
+        await scan.OpenJobCommand.ExecuteAsync(saved);
+        await _app.Editor.SaveCommand.ExecuteAsync(null);
+        Assert.Equal([removed.Number], store.Jobs.Select(j => j.Number));
+        Assert.Equal([removed.Photo.LocalPath], store.Photos.Keys);
+
+        // Weggehaald.
+        await scan.RemoveJobCommand.ExecuteAsync(removed);
+        Assert.Empty(store.Jobs);
+        Assert.Empty(store.Photos);
+
+        var restarted = new ScanQueue(_app.Api, new StrongReferenceMessenger(), store);
+        restarted.Restore();
+        Assert.Empty(restarted.Jobs);
+        Assert.False(restarted.HasJobs);
+    });
+
+    [Fact]
+    public void File_store_keeps_the_scan_queue_in_json_and_cleans_up() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var dir = Path.Combine(Path.GetTempPath(), "cardscanner-scanqueue-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var queue = new ScanQueue(_app.Api, new StrongReferenceMessenger(), new FileScanQueueStore(dir));
+            var job = queue.Add(new PhotoFile("/cache/a.jpg", FakePhotos.Jpeg), 2, Game.Magic);
+            await queue.Idle;
+            var json = Path.Combine(dir, "scanqueue.json");
+            Assert.True(File.Exists(json));
+            Assert.StartsWith(Path.Combine(dir, "scanqueue"), job.Photo.LocalPath);
+            Assert.Equal(FakePhotos.Jpeg, File.ReadAllBytes(job.Photo.LocalPath));
+
+            var restarted = new ScanQueue(_app.Api, new StrongReferenceMessenger(), new FileScanQueueStore(dir));
+            restarted.Restore();
+            var loaded = Assert.Single(restarted.Jobs);
+            Assert.Equal(ScanJobStatus.Done, loaded.Status);
+            Assert.Equal("Lightning Bolt", loaded.Title);
+            Assert.Equal(job.Subtitle, loaded.Subtitle);
+            Assert.Equal(Game.Magic, loaded.GameHint);
+
+            restarted.Remove(loaded);
+            Assert.False(File.Exists(json));
+            Assert.False(File.Exists(job.Photo.LocalPath));
+
+            // Een kapot bestand laat de app niet vallen; een pad buiten de store wordt niet verwijderd.
+            File.WriteAllText(json, "{ kapot");
+            var store = new FileScanQueueStore(dir);
+            Assert.Empty(store.Load());
+            Assert.True(File.Exists(json + ".bad")); // opzij gezet, niet stil overschreven
+
+            // Een losse foto zonder bewaarde scan wordt bij het laden opgeruimd.
+            var orphan = store.SavePhoto(FakePhotos.Jpeg);
+            Assert.Empty(store.Load());
+            Assert.False(File.Exists(orphan));
+            var outside = Path.Combine(dir, "buiten.jpg");
+            File.WriteAllBytes(outside, FakePhotos.Jpeg);
+            store.DeletePhoto(outside);
+            Assert.True(File.Exists(outside));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    });
 
     // ---- Wachtrij ----
 

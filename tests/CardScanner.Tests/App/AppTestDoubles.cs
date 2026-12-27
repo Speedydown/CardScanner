@@ -97,6 +97,35 @@ public sealed class FakePhotos : IPhotoService
     }
 }
 
+/// <summary>De bewaarde scanwachtrij in het geheugen; foto's krijgen een pad onder /appdata/scanqueue.</summary>
+public sealed class FakeScanQueueStore : IScanQueueStore
+{
+    private int _lastPhoto;
+
+    public List<StoredScanJob> Jobs { get; private set; } = [];
+    public Dictionary<string, byte[]> Photos { get; } = [];
+    public int Saves { get; private set; }
+
+    public IReadOnlyList<StoredScanJob> Load() => [.. Jobs];
+
+    public void Save(IReadOnlyList<StoredScanJob> jobs)
+    {
+        Jobs = [.. jobs];
+        Saves++;
+    }
+
+    public string SavePhoto(byte[] jpeg)
+    {
+        var path = $"/appdata/scanqueue/{++_lastPhoto}.jpg";
+        Photos[path] = jpeg;
+        return path;
+    }
+
+    public byte[]? ReadPhoto(string path) => Photos.GetValueOrDefault(path);
+
+    public void DeletePhoto(string path) => Photos.Remove(path);
+}
+
 /// <summary>De app-viewmodels met de echte API-client tegen de echte server (in-process, SQLite, nep-recognizer).</summary>
 public sealed class AppHarness : IDisposable
 {
@@ -108,13 +137,14 @@ public sealed class AppHarness : IDisposable
     public IMessenger Messenger { get; } = new StrongReferenceMessenger();
     public CardScannerApiClient Api { get; }
     public CardEditViewModel Editor { get; }
+    public FakeScanQueueStore ScanStore { get; } = new();
     public ScanQueue ScanQueue { get; }
 
     public AppHarness()
     {
         Api = new CardScannerApiClient(Factory.CreateClient(), Settings);
         Editor = new CardEditViewModel(Api, Dialogs, Navigation, Messenger);
-        ScanQueue = new ScanQueue(Api, Messenger);
+        ScanQueue = new ScanQueue(Api, Messenger, ScanStore);
     }
 
     public ScanViewModel CreateScan() => new(Api, Photos, Dialogs, Navigation, Editor, ScanQueue, Messenger);
