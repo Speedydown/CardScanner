@@ -648,21 +648,32 @@ public sealed class AppViewModelTests : IDisposable
         Assert.Equal(expected, Formatting.RecognizingNotice(pending));
 
     [Fact]
-    public void Removing_a_recognized_photo_asks_first() => UiThread.Run(async () =>
+    public void Removing_a_recognized_photo_asks_first_and_can_recognize_it_again() => UiThread.Run(async () =>
     {
         await _app.Factory.LoadCatalogAsync();
         var scan = _app.CreateScan();
         var job = scan.Queue.Add(new PhotoFile("/cache/a.jpg", FakePhotos.Jpeg), 1, null);
         await scan.Queue.Idle;
+        var firstScan = job.Result!.ScanId;
+        var calls = _app.Factory.Recognizer.Calls;
 
-        _app.Dialogs.ConfirmAnswer = false;
+        await scan.RemoveJobCommand.ExecuteAsync(job); // annuleren
+        Assert.Single(scan.Queue.Jobs);
+        Assert.Equal([ScanViewModel.RecognizeAgainAction, ScanViewModel.RemoveJobAction], _app.Dialogs.Choices.Last().Options);
+
+        // Opnieuw herkennen: dezelfde foto, een nieuw resultaat.
+        _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.RecognizeAgainAction);
         await scan.RemoveJobCommand.ExecuteAsync(job);
+        Assert.NotEqual(ScanJobStatus.Done, job.Status);
+        await scan.Queue.Idle;
+        Assert.Equal(ScanJobStatus.Done, job.Status);
+        Assert.Equal(calls + 1, _app.Factory.Recognizer.Calls);
+        Assert.NotEqual(firstScan, job.Result!.ScanId);
         Assert.Single(scan.Queue.Jobs);
 
-        _app.Dialogs.ConfirmAnswer = true;
+        _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.RemoveJobAction);
         await scan.RemoveJobCommand.ExecuteAsync(job);
         Assert.Empty(scan.Queue.Jobs);
-        Assert.Contains("weghalen zonder in de wachtrij te zetten", _app.Dialogs.Confirms.Last());
     });
 
     [Fact]
@@ -914,6 +925,7 @@ public sealed class AppViewModelTests : IDisposable
         Assert.Equal([removed.Photo.LocalPath], store.Photos.Keys);
 
         // Weggehaald.
+        _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.RemoveJobAction);
         await scan.RemoveJobCommand.ExecuteAsync(removed);
         Assert.Empty(store.Jobs);
         Assert.Empty(store.Photos);

@@ -278,6 +278,24 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
         EnsureProcessing();
     }
 
+    /// <summary>
+    /// Een herkende foto opnieuw laten herkennen (dezelfde foto's, nieuw resultaat), bijvoorbeeld als de set niet klopte.
+    /// </summary>
+    public void RecognizeAgain(ScanJob job)
+    {
+        if (!Jobs.Contains(job) || job.Status is not (ScanJobStatus.Done or ScanJobStatus.NeedsBack or ScanJobStatus.Failed))
+        {
+            return;
+        }
+
+        job.Result = null;
+        job.Error = null;
+        job.ConnectionRetries = 0;
+        job.Status = ScanJobStatus.Waiting;
+        Changed();
+        EnsureProcessing();
+    }
+
     /// <summary>Een foto die om de achterkant vraagt toch zonder achterkant laten bekijken.</summary>
     public void SkipBack(ScanJob job)
     {

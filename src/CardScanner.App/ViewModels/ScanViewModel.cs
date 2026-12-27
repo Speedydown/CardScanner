@@ -218,6 +218,7 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
     public const string RemoveJobAction = "Weghalen";
     public const string TakeBackAction = "Achterkant fotograferen";
     public const string SkipBackAction = "Zonder achterkant bekijken";
+    public const string RecognizeAgainAction = "Opnieuw herkennen";
 
     /// <summary>
     /// Foto, foto, foto, ... tot je de camera (of galerij) annuleert. Elke foto gaat meteen de scanwachtrij in met aantal
@@ -327,13 +328,29 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
             return;
         }
 
-        if (job.Status == ScanJobStatus.Done
-            && !await _dialogs.ConfirmAsync("Weghalen", $"{job.Title} weghalen zonder in de wachtrij te zetten?", RemoveJobAction))
+        // Een herkende kaart: weghalen of opnieuw laten herkennen (bv. als de set niet klopt).
+        if (job.Status is ScanJobStatus.Done or ScanJobStatus.NeedsBack)
         {
-            return;
+            var choice = await _dialogs.ChooseAsync($"{job.Title}", [RecognizeAgainAction, RemoveJobAction]);
+            if (choice == RecognizeAgainAction)
+            {
+                CloseIfOpen(job);
+                Queue.RecognizeAgain(job);
+                return;
+            }
+
+            if (choice != RemoveJobAction)
+            {
+                return;
+            }
         }
 
         Queue.Remove(job);
+        CloseIfOpen(job);
+    }
+
+    private void CloseIfOpen(ScanJob job)
+    {
         if (_editor.CurrentScanId is { } open && open == job.Result?.ScanId)
         {
             _editor.Clear();
