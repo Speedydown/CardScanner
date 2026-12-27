@@ -11,6 +11,7 @@ Scan Magic-kaarten met de telefoon. Claude herkent de kaart en de conditie, de p
 - Android: `dotnet build src/CardScanner.App -f net11.0-android` (Android API 37 is geïnstalleerd).
 - Server: `dotnet build src/CardScanner.Server`. Tests: `dotnet test`.
 - Emulators/Docker: volg de memory-pc-skill (`Start-MemoryPcEmulator`).
+- Teakes telefoon (Nothing Phone 2, model A065): adb over wifi met `.\tools\Connect-Phone.ps1`. Hangt de telefoon aan USB, dan zet het script eerst de TCP-modus aan (poort 5555). Na een herstart van de telefoon moet hij één keer aan USB. Met `-Install` wordt de Release-APK gebouwd en geïnstalleerd. Release heeft geen galerij-keuze, Debug wel.
 
 ## Database & configuratie
 - Solution: `CardScanner.slnx` (Core, Server, tests/CardScanner.Tests; de App komt er later bij).
