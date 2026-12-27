@@ -15,7 +15,7 @@ public sealed record CardmarketBookingResult(int Booked, int AlreadyBooked, int 
 /// staat (Posted), dan de prijs die het dichtst bij de verkoopprijs ligt. De ExternalRef is "zending/regel", zodat
 /// dezelfde mail twee keer lezen niets dubbel afboekt.
 /// </summary>
-public sealed class CardmarketSaleBooker(CardScannerDbContext db, QueueService queue, ILogger<CardmarketSaleBooker> logger)
+public sealed class CardmarketSaleBooker(CardScannerDbContext db, QueueService queue, ILogger<CardmarketSaleBooker> logger, CardmarketTaskService? tasks = null)
 {
     public static string Ref(string shipment, int line) => $"{shipment}/{line}";
 
@@ -41,6 +41,13 @@ public sealed class CardmarketSaleBooker(CardScannerDbContext db, QueueService q
                 }
 
                 var quantity = Math.Min(remaining, item.Quantity);
+
+                // Cardmarket heeft dit zelf al van de advertentie afgehaald: geen Cardmarket-taak voor deze verkoop.
+                if (tasks is not null)
+                {
+                    await tasks.AdjustCardmarketQuantityAsync(item.Id, -quantity, ct);
+                }
+
                 var outcome = await queue.RecordSaleAsync(item.Id, new QueueSaleRequest
                 {
                     Quantity = quantity,
@@ -53,6 +60,10 @@ public sealed class CardmarketSaleBooker(CardScannerDbContext db, QueueService q
                     remaining -= quantity;
                     logger.LogInformation("Cardmarket-zending {Shipment}: {Quantity}x {Name} afgeboekt van item {Id}",
                         shipment, quantity, article.Name, item.Id);
+                }
+                else if (tasks is not null)
+                {
+                    await tasks.AdjustCardmarketQuantityAsync(item.Id, quantity, ct);
                 }
             }
 
@@ -81,6 +92,21 @@ public sealed class CardmarketSaleBooker(CardScannerDbContext db, QueueService q
     /// <summary>Een geannuleerde zending: de afgeboekte exemplaren komen terug in de voorraad.</summary>
     public async Task<int> CancelAsync(string shipment, CancellationToken ct)
     {
+        if (tasks is not null)
+        {
+            // Cardmarket zet de geannuleerde exemplaren zelf terug in de advertentie.
+            var prefix = shipment + "/";
+            var perItem = await db.Sales
+                .Where(s => s.Channel == QueueSaleRequest.Cardmarket && s.ExternalRef != null && s.ExternalRef.StartsWith(prefix))
+                .GroupBy(s => s.QueueItemId)
+                .Select(g => new { ItemId = g.Key, Quantity = g.Sum(s => s.Quantity) })
+                .ToListAsync(ct);
+            foreach (var sale in perItem)
+            {
+                await tasks.AdjustCardmarketQuantityAsync(sale.ItemId, sale.Quantity, ct);
+            }
+        }
+
         var reverted = await queue.RevertSalesAsync(QueueSaleRequest.Cardmarket, shipment + "/", ct);
         if (reverted > 0)
         {

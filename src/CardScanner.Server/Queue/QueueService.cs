@@ -1,12 +1,14 @@
-﻿using CardScanner.Core;
+using CardScanner.Core;
 using CardScanner.Server.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace CardScanner.Server.Queue;
 
 /// <summary>De verkoopwachtrij: toevoegen (met samenvoegen van dubbele scans), wijzigen, verwijderen en de post-status.</summary>
-public sealed class QueueService(CardScannerDbContext db, TimeProvider timeProvider, IInventoryListener? listener = null)
+public sealed class QueueService(CardScannerDbContext db, TimeProvider timeProvider, IEnumerable<IInventoryListener>? listeners = null)
 {
+    private readonly IInventoryListener[] _listeners = listeners?.ToArray() ?? [];
+
     public const int MaxCommentLength = 1000;
     public const int MaxErrorLength = 2000;
 
@@ -147,7 +149,13 @@ public sealed class QueueService(CardScannerDbContext db, TimeProvider timeProvi
         return sales.Count;
     }
 
-    private Task NotifyChangedAsync(int id, CancellationToken ct) => listener?.ItemChangedAsync(id, ct) ?? Task.CompletedTask;
+    private async Task NotifyChangedAsync(int id, CancellationToken ct)
+    {
+        foreach (var listener in _listeners)
+        {
+            await listener.ItemChangedAsync(id, ct);
+        }
+    }
 
     /// <summary>De verkopen, nieuwste eerst; optioneel vanaf een datum.</summary>
     public async Task<List<SaleDto>> ListSalesAsync(DateTime? from, CancellationToken ct)
@@ -281,7 +289,7 @@ public sealed class QueueService(CardScannerDbContext db, TimeProvider timeProvi
             return QueueOutcome.Conflict(item, $"Item {id} heeft status {item.Status}; alleen Queued-items kun je verwijderen.");
         }
 
-        if (listener is not null)
+        foreach (var listener in _listeners)
         {
             await listener.ItemRemovingAsync(id, ct);
         }
@@ -518,7 +526,7 @@ public enum QueueOutcomeKind
 
 /// <summary>
 /// Wordt aangeroepen als de voorraad van een item verandert (verkocht, teruggedraaid, gewijzigd, samengevoegd) of als
-/// het verwijderd wordt, zodat andere platforms (CardTrader) bijgewerkt worden. Mag niet gooien.
+/// het verwijderd wordt, zodat andere platforms (CardTrader, Cardmarket-taken) bijgewerkt worden. Mag niet gooien.
 /// </summary>
 public interface IInventoryListener
 {

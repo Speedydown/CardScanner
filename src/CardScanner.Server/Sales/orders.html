@@ -72,6 +72,17 @@
 <main>
   <div id="message" class="screen-only"></div>
 
+  <div id="tasks" class="card screen-only" hidden>
+    <h2>Nog aanpassen op Cardmarket</h2>
+    <p class="muted">Deze kaarten zijn elders verkocht (bv. CardTrader) maar staan nog op Cardmarket. Log in in de Edge
+      (<code>tools/cardmarket-poster/start-edge.ps1</code>) en draai <code>node tools/cardmarket-poster/sync-stock.mjs</code>,
+      of pas het zelf aan op Cardmarket en klik op Gedaan.</p>
+    <table>
+      <thead><tr><th>Kaart</th><th>Advertentie</th><th class="num">Op Cardmarket</th><th class="num">Moet worden</th><th>Sinds</th><th></th></tr></thead>
+      <tbody id="taskRows"></tbody>
+    </table>
+  </div>
+
   <div class="card screen-only">
     <table>
       <thead><tr>
@@ -221,7 +232,32 @@ $("sync").addEventListener("click", async () => {
   }
 });
 
+async function loadTasks() {
+  const res = await fetch("/api/cardmarket/tasks?status=Open");
+  const failedRes = await fetch("/api/cardmarket/tasks?status=Failed");
+  const tasks = (await res.json()).concat(await failedRes.json());
+  $("tasks").hidden = tasks.length === 0;
+  $("taskRows").innerHTML = tasks.map(t => `
+    <tr>
+      <td>${esc(t.description)}${t.status === "Failed" ? `<br><span class="badge">mislukt: ${esc(t.error)}</span>` : ""}</td>
+      <td class="muted">${esc(t.idArticle)}</td>
+      <td class="num">${t.fromQuantity}</td>
+      <td class="num">${t.targetQuantity === 0 ? "weg" : t.targetQuantity}</td>
+      <td>${date(t.createdAt)}</td>
+      <td><button data-task="${t.id}">Gedaan</button>${t.status === "Failed" ? ` <button data-retry="${t.id}">Opnieuw</button>` : ""}</td>
+    </tr>`).join("");
+}
+
+$("taskRows").addEventListener("click", async e => {
+  const id = e.target.dataset.task ?? e.target.dataset.retry;
+  if (!id) return;
+  const res = await fetch(`/api/cardmarket/tasks/${id}/${e.target.dataset.task ? "done" : "reopen"}`, { method: "POST" });
+  if (!res.ok) $("message").textContent = `Bijwerken mislukt: ${res.status}`;
+  await loadTasks();
+});
+
 load().catch(err => $("message").textContent = `Laden mislukt: ${err.message}`);
+loadTasks().catch(err => $("message").textContent = `Cardmarket-taken laden mislukt: ${err.message}`);
 </script>
 </body>
 </html>

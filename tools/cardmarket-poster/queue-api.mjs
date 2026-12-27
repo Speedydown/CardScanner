@@ -33,6 +33,21 @@ export class QueueApi {
     return this.#request('POST', `/api/queue/${id}/failed`, { reason });
   }
 
+  /** GET /api/cardmarket/tasks?status= → open aanpassingen voor bestaande Cardmarket-advertenties. */
+  listTasks(status = 'Open') {
+    return this.#request('GET', `/api/cardmarket/tasks?status=${encodeURIComponent(status)}`);
+  }
+
+  /** POST /api/cardmarket/tasks/{id}/done. */
+  taskDone(id) {
+    return this.#request('POST', `/api/cardmarket/tasks/${id}/done`);
+  }
+
+  /** POST /api/cardmarket/tasks/{id}/failed met { reason }. */
+  taskFailed(id, reason) {
+    return this.#request('POST', `/api/cardmarket/tasks/${id}/failed`, { reason });
+  }
+
   async #request(method, path, body) {
     const url = this.baseUrl + path;
     let response;

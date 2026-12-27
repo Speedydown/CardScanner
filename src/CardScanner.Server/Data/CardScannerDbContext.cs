@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace CardScanner.Server.Data;
@@ -13,6 +13,7 @@ public class CardScannerDbContext(DbContextOptions<CardScannerDbContext> options
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<CardmarketOrder> CardmarketOrders => Set<CardmarketOrder>();
     public DbSet<Listing> Listings => Set<Listing>();
+    public DbSet<CardmarketTask> CardmarketTasks => Set<CardmarketTask>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -99,6 +100,18 @@ public class CardScannerDbContext(DbContextOptions<CardScannerDbContext> options
             e.Property(x => x.Total).HasPrecision(10, 2);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
             e.HasIndex(x => x.Status);
+        });
+
+        modelBuilder.Entity<CardmarketTask>(e =>
+        {
+            e.ToTable("CardmarketTasks");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.IdArticle).HasMaxLength(64).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Game).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Error).HasMaxLength(1000);
+            e.HasIndex(x => new { x.Status, x.IdArticle });
         });
 
         modelBuilder.Entity<Listing>(e =>

@@ -45,6 +45,8 @@ builder.Services.Configure<CardmarketMailOptions>(builder.Configuration.GetSecti
 builder.Services.AddScoped<CardmarketSaleBooker>();
 builder.Services.AddScoped<CardmarketOrderService>();
 builder.Services.AddScoped<CardmarketStockImport>();
+builder.Services.AddScoped<CardmarketTaskService>();
+builder.Services.AddScoped<IInventoryListener>(sp => sp.GetRequiredService<CardmarketTaskService>());
 builder.Services.AddSingleton<ICardmarketMailSource, ImapCardmarketMailSource>();
 builder.Services.AddSingleton<CardmarketMailSync>();
 builder.Services.AddHostedService<CardmarketMailWatcher>();
@@ -70,6 +72,7 @@ app.MapPriceEndpoints();
 app.MapScanEndpoints();
 app.MapQueueEndpoints();
 app.MapCardmarketMailEndpoints();
+app.MapCardmarketTaskEndpoints();
 app.MapCardTraderEndpoints();
 
 app.Run();

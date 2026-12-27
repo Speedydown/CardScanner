@@ -123,3 +123,16 @@ node --test "test/*.test.mjs"
 
 of `npm test`. Syntaxcontrole: `npm run check` (`node --check` op alle bestanden). De tests
 draaien zonder browser en zonder echte server.
+
+## Voorraad op Cardmarket bijwerken (sync-stock.mjs)
+
+Wordt een kaart uit de Cardmarket-voorraad elders verkocht (CardTrader, "verkocht elders" in de app), dan maakt de
+server een Cardmarket-taak: "advertentie X van n naar m" (`GET /api/cardmarket/tasks`). Cardmarket-verkopen uit de
+mail geven geen taak, want die heeft Cardmarket zelf al verwerkt. De open taken staan ook op `http://server:5090/orders`.
+
+1. Start Edge met `.\start-edge.ps1` en log in op Cardmarket.
+2. `node sync-stock.mjs --dry-run`: zoekt per taak de advertentie op (Stock → My Offers, gefilterd op naam) en logt het plan.
+3. `node sync-stock.mjs`: past het aantal aan met de knoppen Remove/List article(s) en meldt elke taak als gedaan
+   (`POST /api/cardmarket/tasks/{id}/done`) of mislukt (`/failed`, met de reden; op /orders opnieuw te proberen).
+
+Er gaat nooit meer af dan er op Cardmarket staat. Staat de advertentie er niet meer en moest hij weg, dan telt de taak als gedaan.

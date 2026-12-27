@@ -1,4 +1,4 @@
-﻿using CardScanner.Core;
+using CardScanner.Core;
 
 namespace CardScanner.Server.Data;
 
@@ -104,4 +104,35 @@ public class Listing
     public string? Error { get; set; }
     public DateTime ListedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// Een aanpassing die nog op Cardmarket moet gebeuren: het aantal van advertentie <see cref="IdArticle"/> van
+/// <see cref="FromQuantity"/> naar <see cref="TargetQuantity"/> (0 = weghalen), omdat de kaart elders verkocht of
+/// gewijzigd is. Wordt verwerkt als Teake op Cardmarket is ingelogd (tools/cardmarket-poster/sync-stock.mjs).
+/// </summary>
+public class CardmarketTask
+{
+    public int Id { get; set; }
+    public string IdArticle { get; set; } = "";
+    public int? QueueItemId { get; set; }
+    public Game Game { get; set; }
+    public string Description { get; set; } = "";
+    public int FromQuantity { get; set; }
+    public int TargetQuantity { get; set; }
+    public CardmarketTaskStatus Status { get; set; } = CardmarketTaskStatus.Open;
+    public string? Error { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public DateTime? DoneAt { get; set; }
+}
+
+public enum CardmarketTaskStatus
+{
+    Open,
+    Done,
+    Failed,
+
+    /// <summary>Niet meer nodig (de voorraad is weer gelijk aan Cardmarket).</summary>
+    Cancelled,
 }
