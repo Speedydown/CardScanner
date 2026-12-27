@@ -37,7 +37,9 @@ public static class MauiProgram
 		services.AddSingleton<ICardScannerApi, CardScannerApiClient>();
 
 		// Eén exemplaar per tab; het Resultaat-scherm wordt gedeeld door Scan en Wachtrij.
-		services.AddSingleton<ScanQueue>(); // scanwachtrij op het toestel, herkent op de achtergrond
+		// Scanwachtrij op het toestel, herkent op de achtergrond en wordt bewaard in de vaste app-map (niet de cache).
+		services.AddSingleton<IScanQueueStore>(_ => new FileScanQueueStore(FileSystem.AppDataDirectory));
+		services.AddSingleton<ScanQueue>();
 		services.AddSingleton<ScanViewModel>();
 		services.AddSingleton<CardEditViewModel>();
 		services.AddSingleton<QueueViewModel>();

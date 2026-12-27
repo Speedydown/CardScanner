@@ -94,7 +94,8 @@ public sealed partial class ScanJob(int number, PhotoFile photo, int quantity, G
 /// De scanwachtrij op het toestel: foto's met een aantal gaan erin en worden één voor één op de achtergrond door de
 /// server (Claude) herkend, zodat je meteen de volgende foto kunt maken. De resultaten bekijk je later en zet je dan
 /// in de wachtrij op de server; een opgeslagen scan verdwijnt hier vanzelf (via <see cref="ScannedCardQueuedMessage"/>).
-/// De lijst staat alleen in het geheugen.
+/// De lijst en de foto's worden op het toestel bewaard (<see cref="IScanQueueStore"/>), zodat ze een herstart van de
+/// app overleven; <see cref="Restore"/> laadt ze bij het starten.
 /// <para>
 /// Terwijl de camera openstaat staat de app op de achtergrond. Dan houdt <see cref="IBackgroundWork"/> (op Android een
 /// foreground service) het werk in leven, en een netwerkfout in die periode telt niet als mislukt: de foto gaat
@@ -108,18 +109,21 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
     public const int MaxConnectionRetries = 3;
 
     private readonly ICardScannerApi _api;
+    private readonly IScanQueueStore _store;
     private readonly IBackgroundWork? _backgroundWork;
     private readonly SemaphoreSlim _server = new(1, 1);
     private bool _processing;
+    private bool _restored;
     private int _lastNumber;
     private int _lastPending;
 
     // True als de app tijdens de lopende herkenning (even) op de achtergrond stond.
     private bool _backgroundDuringCurrent;
 
-    public ScanQueue(ICardScannerApi api, IMessenger messenger, IBackgroundWork? backgroundWork = null)
+    public ScanQueue(ICardScannerApi api, IMessenger messenger, IScanQueueStore store, IBackgroundWork? backgroundWork = null)
     {
         _api = api;
+        _store = store;
         _backgroundWork = backgroundWork;
         messenger.Register(this);
     }
@@ -180,11 +184,55 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
     /// <summary>Voorkant met optionele achterkant in de scanwachtrij; de herkenning start op de achtergrond.</summary>
     public ScanJob Add(PhotoFile front, PhotoFile? back, int quantity, Game? gameHint)
     {
-        var job = new ScanJob(++_lastNumber, front, quantity, gameHint, back);
+        Restore(); // eerst de bewaarde lijst, anders overschrijft het bewaren hem
+        // De foto's naar de vaste opslag van de app: de cache mag Android zelf opruimen.
+        var job = new ScanJob(++_lastNumber, Persist(front), quantity, gameHint, back is null ? null : Persist(back));
         Jobs.Add(job);
         Changed();
         EnsureProcessing();
         return job;
+    }
+
+    /// <summary>
+    /// Laadt de bewaarde scanwachtrij (één keer, bij het starten van de app). Een foto waar Claude mee bezig was toen de
+    /// app stopte, wacht weer op zijn beurt en de verwerking gaat verder.
+    /// </summary>
+    public void Restore()
+    {
+        if (_restored)
+        {
+            return;
+        }
+
+        _restored = true;
+        foreach (var stored in _store.Load())
+        {
+            if (_store.ReadPhoto(stored.PhotoPath) is not { } front)
+            {
+                DeletePhotos(stored.PhotoPath, stored.BackPath); // foto kwijt: niets meer te herkennen
+                continue;
+            }
+
+            var back = stored.BackPath is { } backPath && _store.ReadPhoto(backPath) is { } backJpeg
+                ? new PhotoFile(backPath, backJpeg)
+                : null;
+            var status = Enum.TryParse<ScanJobStatus>(stored.Status, out var s) ? s : ScanJobStatus.Waiting;
+            if (status == ScanJobStatus.Recognizing || (status == ScanJobStatus.Done && stored.Result is null))
+            {
+                status = ScanJobStatus.Waiting;
+            }
+
+            Jobs.Add(new ScanJob(stored.Number, new PhotoFile(stored.PhotoPath, front), stored.Quantity, stored.GameHint, back)
+            {
+                Status = status,
+                Result = status == ScanJobStatus.Done ? stored.Result : null,
+                Error = status == ScanJobStatus.Failed ? stored.Error : null,
+            });
+            _lastNumber = Math.Max(_lastNumber, stored.Number);
+        }
+
+        Changed();
+        EnsureProcessing();
     }
 
     public void Retry(ScanJob job)
@@ -219,6 +267,7 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
     {
         if (Jobs.Remove(job))
         {
+            DeletePhotos(job);
             Changed();
         }
     }
@@ -233,6 +282,7 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
         foreach (var job in Jobs.Where(j => j.Result?.ScanId == scanId).ToList())
         {
             Jobs.Remove(job);
+            DeletePhotos(job);
         }
 
         Changed();
@@ -334,5 +384,56 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
         if (FailedCount > 0) parts.Add($"{FailedCount} mislukt");
         SummaryText = string.Join(" · ", parts);
         OnPropertyChanged(nameof(NextDone));
+        Save();
+    }
+
+    private PhotoFile Persist(PhotoFile photo)
+    {
+        try
+        {
+            return new PhotoFile(_store.SavePhoto(photo.Jpeg), photo.Jpeg);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Opslag vol: scannen gaat door met de cache-foto (die overleeft een herstart misschien niet).
+            System.Diagnostics.Debug.WriteLine($"Foto niet bewaard: {ex.Message}");
+            return photo;
+        }
+    }
+
+    private void Save()
+    {
+        if (!_restored)
+        {
+            return; // nog niet geladen: een lege lijst zou de bewaarde overschrijven
+        }
+
+        try
+        {
+            _store.Save([.. Jobs.Select(j => new StoredScanJob(
+                j.Number, j.Quantity, j.GameHint, j.Photo.LocalPath, j.Back?.LocalPath, j.Status.ToString(), j.Result, j.Error))]);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Bewaren is een vangnet: een volle opslag mag het scannen niet stoppen.
+            System.Diagnostics.Debug.WriteLine($"Scanwachtrij niet bewaard: {ex.Message}");
+        }
+    }
+
+    private void DeletePhotos(ScanJob job) => DeletePhotos(job.Photo.LocalPath, job.Back?.LocalPath);
+
+    private void DeletePhotos(params string?[] paths)
+    {
+        foreach (var path in paths.OfType<string>())
+        {
+            try
+            {
+                _store.DeletePhoto(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Debug.WriteLine($"Foto niet verwijderd: {ex.Message}");
+            }
+        }
     }
 }

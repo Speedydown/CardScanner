@@ -17,6 +17,9 @@ public partial class App : Application
 
 	protected override Window CreateWindow(IActivationState? activationState)
 	{
+		// De bewaarde scanwachtrij terugzetten en verder herkennen (op de UI-thread; doet niets als hij al geladen is).
+		_scanQueue.Restore();
+
 		var window = new Window(_shell) { Title = "CardScanner" };
 
 		// De camera van Snel scannen zet de app op de achtergrond (onStop). Een verbindingsfout in die tijd wordt bij
