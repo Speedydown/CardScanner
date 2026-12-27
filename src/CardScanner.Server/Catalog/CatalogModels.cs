@@ -10,9 +10,13 @@ public sealed record CardQuery(
     string? SetCode = null,
     string? SetName = null,
     string? CollectorNumber = null,
-    IReadOnlyList<RecognitionAlternative>? Alternatives = null)
+    IReadOnlyList<RecognitionAlternative>? Alternatives = null,
+    bool? HoloArtwork = null)
 {
-    public static CardQuery From(RecognitionResult r) => new(r.Game, r.Name, r.SetCode, r.SetName, r.CollectorNumber, r.Alternatives);
+    /// <summary>Pokemon: heeft de kaart een holo-afbeelding (holo, geen reverse holo)? Onderscheidt holo- en niet-holoproducten.</summary>
+    public static CardQuery From(RecognitionResult r) => new(
+        r.Game, r.Name, r.SetCode, r.SetName, r.CollectorNumber, r.Alternatives,
+        r.Game == Game.Pokemon ? r.IsFoil && !r.IsReverseHolo : null);
 }
 
 /// <summary>Compacte Scryfall-printing (alleen wat matching en de app nodig hebben).</summary>
@@ -34,7 +38,15 @@ public sealed record PokemonSet(string Id, string Name, int? OfficialCount);
 
 /// <summary>Een Pokemon-kaart volgens TCGdex, met het Cardmarket idProduct.</summary>
 /// <param name="Moves">Namen van aanvallen en abilities; Cardmarket zet die tussen haken in de productnaam, dus ze dienen als controle.</param>
-public sealed record PokemonCardInfo(string SetId, string LocalId, string Name, int? IdProduct, string? ImageUrl, IReadOnlyList<string>? Moves = null);
+/// <param name="Variants">De varianten volgens TCGdex ("normal", "holo", "reverse", ...); null als onbekend (oude cache).</param>
+public sealed record PokemonCardInfo(
+    string SetId,
+    string LocalId,
+    string Name,
+    int? IdProduct,
+    string? ImageUrl,
+    IReadOnlyList<string>? Moves = null,
+    IReadOnlyList<string>? Variants = null);
 
 /// <summary>Eén regel uit de Cardmarket price guide (euro). Bij Pokemon zijn de "Foil"-velden de "-holo"-kolommen (reverse holo).</summary>
 public readonly record struct PriceGuideRow(

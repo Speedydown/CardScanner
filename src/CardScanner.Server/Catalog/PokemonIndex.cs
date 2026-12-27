@@ -101,14 +101,14 @@ public sealed class PokemonIndex
                 continue;
             }
 
-            var (product, confidence) = ResolveProduct(card, set, out var alternatives);
+            var (product, confidence) = ResolveProduct(card, set, query.HoloArtwork, out var alternatives);
             var id = product?.IdProduct ?? card.IdProduct;
             if (id is null)
             {
                 continue;
             }
 
-            if (product is not null && confidence >= 1.0)
+            if (product is not null && confidence >= 0.95)
             {
                 Learn(set, product.IdExpansion);
             }
@@ -302,26 +302,44 @@ public sealed class PokemonIndex
         };
     }
 
+    /// <summary>Productnummers van een holo/niet-holo-paar liggen dicht bij elkaar; een veel later product is een losse variant.</summary>
+    public const int HoloPairMaxDistance = 1000;
+
     /// <summary>
     /// Het Cardmarket-product bij een TCGdex-kaart. TCGdex' idProduct klopt niet altijd (bv. Neo Genesis Totodile 80 en 81
     /// wijzen allebei naar 274480), dus de aanvallen in de Cardmarket-naam ("Totodile [Leer | Fury Swipes]") beslissen.
-    /// Staan er meerdere passende producten in dezelfde expansion (een later toegevoegde variant), dan wint het oudste
+    /// <para>
+    /// Heeft de set twee producten met dezelfde naam en aanvallen (de holo en de gewone versie van een rare, zoals Neo
+    /// Discovery Yanma 17 en 36 of Expedition Mew holo/niet-holo), dan beslist of de kaart holo is: volgens TCGdex' varianten,
+    /// anders volgens wat Claude zag (<paramref name="holoArtwork"/>). De holo is het laagste productnummer van het paar.
+    /// </para>
+    /// Staan er verder meerdere passende producten in dezelfde expansion (een later toegevoegde variant), dan wint het oudste
     /// (laagste idProduct) en komen de andere als <paramref name="alternatives"/> terug.
     /// </summary>
-    private (CardmarketProduct? Product, double Confidence) ResolveProduct(PokemonCardInfo card, PokemonSet set, out List<CardmarketProduct> alternatives)
+    private (CardmarketProduct? Product, double Confidence) ResolveProduct(
+        PokemonCardInfo card, PokemonSet set, bool? holoArtwork, out List<CardmarketProduct> alternatives)
     {
         alternatives = [];
         var product = card.IdProduct is int id ? GetProduct(id) : null;
         var check = product is null ? null : MovesMatch(product, card);
+        int? expansion = product?.IdExpansion ?? (_expansionBySet.TryGetValue(set.Id, out var e) ? e : null);
+        var matching = FindByName(card.Name).Where(p => MovesMatch(p, card) == true).OrderBy(p => p.IdProduct).ToList();
+        var inExpansion = expansion is null ? [] : matching.Where(p => p.IdExpansion == expansion).ToList();
+
+        // Holo/niet-holo-paar: TCGdex wijst vaak beide kaarten naar hetzelfde product.
+        var pair = inExpansion.Where(p => p.IdProduct - (inExpansion.FirstOrDefault()?.IdProduct ?? 0) < HoloPairMaxDistance).ToList();
+        if (pair.Count == 2 && IsHolo(card, holoArtwork) is bool holo)
+        {
+            alternatives = [holo ? pair[1] : pair[0]];
+            return (holo ? pair[0] : pair[1], 0.95);
+        }
+
         if (check == true)
         {
             return (product, 1.0);
         }
 
         // Zoek een product met dezelfde naam en passende aanvallen, liefst in dezelfde expansion.
-        int? expansion = product?.IdExpansion ?? (_expansionBySet.TryGetValue(set.Id, out var e) ? e : null);
-        var matching = FindByName(card.Name).Where(p => MovesMatch(p, card) == true).OrderBy(p => p.IdProduct).ToList();
-        var inExpansion = expansion is null ? [] : matching.Where(p => p.IdExpansion == expansion).ToList();
         if (inExpansion.Count > 0)
         {
             alternatives = inExpansion.Skip(1).ToList();
@@ -335,6 +353,29 @@ public sealed class PokemonIndex
 
         // Geen controle mogelijk (geen aanvallen bekend) → TCGdex vertrouwen; tegenstrijdig → lagere zekerheid.
         return (product, check is null ? 0.9 : 0.6);
+    }
+
+    /// <summary>
+    /// Is deze printing de holo? Volgens TCGdex: alleen een holo-variant (geen gewone of reverse) = holo, een gewone variant zonder holo = niet-holo.
+    /// Twijfel (beide, of onbekend) → wat Claude zag; null als ook dat onbekend is.
+    /// </summary>
+    internal static bool? IsHolo(PokemonCardInfo card, bool? holoArtwork)
+    {
+        var variants = card.Variants ?? [];
+        var hasHolo = variants.Contains("holo");
+        var hasNormal = variants.Contains("normal");
+        var hasReverse = variants.Contains("reverse");
+        if (hasHolo && !hasNormal && !hasReverse)
+        {
+            return true;
+        }
+
+        if (hasNormal && !hasHolo)
+        {
+            return false;
+        }
+
+        return holoArtwork;
     }
 
 

@@ -138,7 +138,8 @@ public sealed class CatalogFileReaderTests : IDisposable
 
         var card = TcgdexClient.ToCardInfo("neo1", dto)!;
 
-        Assert.Equal(new PokemonCardInfo("neo1", "81", "Totodile", 274480, "https://assets.tcgdex.net/en/neo/neo1/81/high.png", card.Moves), card);
+        Assert.Equal(new PokemonCardInfo("neo1", "81", "Totodile", 274480, "https://assets.tcgdex.net/en/neo/neo1/81/high.png", card.Moves, card.Variants), card);
         Assert.Equal(["Leer", "Fury Swipes"], card.Moves!);
+        Assert.Equal(["normal"], card.Variants!);
     }
 }

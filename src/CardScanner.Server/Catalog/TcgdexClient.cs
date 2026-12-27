@@ -43,13 +43,21 @@ public sealed class TcgdexClient(
         }
 
         var file = Path.Combine(CardCacheDir, SafeFileName(key) + ".json");
+        PokemonCardInfo? stale = null; // oude cache-regel: terugval als opnieuw ophalen mislukt
         if (File.Exists(file))
         {
             try
             {
                 await using var stream = File.OpenRead(file);
                 var fromDisk = await JsonSerializer.DeserializeAsync<PokemonCardInfo>(stream, JsonOptions, ct);
-                return _memory[key] = fromDisk;
+
+                // Oude cache zonder varianten (nodig om holo en niet-holo te onderscheiden): één keer opnieuw ophalen.
+                if (fromDisk is not null && (fromDisk.Variants is not null || !catalogOptions.Value.DownloadEnabled))
+                {
+                    return _memory[key] = fromDisk;
+                }
+
+                stale = fromDisk;
             }
             catch (Exception ex) when (ex is JsonException or IOException)
             {
@@ -74,12 +82,12 @@ public sealed class TcgdexClient(
                 await TryWriteCacheAsync(file, card, ct);
             }
 
-            return _memory[key] = card;
+            return _memory[key] = card ?? stale;
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
         {
             logger.LogWarning(ex, "TCGdex {Set} {Number} ophalen mislukt; matching valt terug op de naam", setId, number);
-            return null;
+            return stale;
         }
     }
 
@@ -138,7 +146,13 @@ public sealed class TcgdexClient(
             .Where(n => !string.IsNullOrWhiteSpace(n))
             .Select(n => n!)
             .ToList();
-        return new PokemonCardInfo(setId, dto.LocalId ?? "", dto.Name, idProduct, image, moves);
+        var variants = dto.VariantsDetailed?
+            .Select(v => v.Type)
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => t!.ToLowerInvariant())
+            .Distinct()
+            .ToList();
+        return new PokemonCardInfo(setId, dto.LocalId ?? "", dto.Name, idProduct, image, moves, variants is { Count: > 0 } ? variants : null);
     }
 
     private static string SafeFileName(string name) =>
@@ -162,6 +176,7 @@ public sealed class TcgdexClient(
 
     internal sealed class TcgdexVariantDto
     {
+        public string? Type { get; set; }
         public TcgdexThirdPartyDto? ThirdParty { get; set; }
         public TcgdexPricingDto? Pricing { get; set; }
     }

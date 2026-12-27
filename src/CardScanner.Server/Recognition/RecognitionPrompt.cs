@@ -29,6 +29,7 @@ public static class RecognitionPrompt
         - is_foil: true if the card is foil/holographic (for Pokemon: a holo card with holographic artwork).
         - is_first_edition: true only if a "1st Edition" / "Edition 1" stamp is visible on the card.
         - is_reverse_holo: true for a Pokemon reverse holo (the card body is foil, the artwork is not). false for Magic.
+          Look at the artwork window itself: if the picture is NOT holographic but the frame or text box shines, it is a reverse holo (is_reverse_holo true, is_foil false). Only a holographic picture makes is_foil true. This decides between two different Cardmarket products with very different prices.
         - condition: the Cardmarket grade, one of MT, NM, EX, GD, LP, PL, PO (Mint, Near Mint, Excellent, Good, Light Played, Played, Poor), judged on corners, edges, surface (scratches, print lines, dents, creases, stains) and, if the back photo is given, the back as well (whitening on the edges and corners shows best there).
         - condition_reasoning: a short explanation of the condition, IN DUTCH (one or two sentences).
         - confidence: your confidence in the identification (name + set + number), from 0 to 1.

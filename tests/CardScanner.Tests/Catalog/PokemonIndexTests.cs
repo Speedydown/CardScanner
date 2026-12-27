@@ -239,6 +239,66 @@ public sealed class PokemonIndexTests
         Assert.Null(candidates[1].SetName);
     }
 
+    // ---- Holo en niet-holo van dezelfde rare ----
+
+    private static PokemonIndex PairIndex() => new(
+        [
+            new(274528, "Yanma [Shockwave | Swift]", NeoDiscovery), // holo (17/75)
+            new(274547, "Yanma [Shockwave | Swift]", NeoDiscovery), // niet-holo (36/75)
+            new(274894, "Mew [Super Psywave]", 1600),               // Expedition holo
+            new(274930, "Mew [Super Psywave]", 1600),               // Expedition niet-holo
+        ],
+        [new("neo2", "Neo Discovery", 75), new("ecard1", "Expedition Base Set", 165)]);
+
+    private static readonly FakeLookup PairLookup = new()
+    {
+        // TCGdex wijst beide Yanma's naar het holo-product, maar kent de varianten wel.
+        ["neo2-17"] = new PokemonCardInfo("neo2", "17", "Yanma", 274528, null, ["Shockwave", "Swift"], ["holo"]),
+        ["neo2-36"] = new PokemonCardInfo("neo2", "36", "Yanma", 274528, null, ["Shockwave", "Swift"], ["normal"]),
+        // Expedition: holo en reverse onder één nummer; dan beslist wat Claude zag.
+        ["ecard1-19"] = new PokemonCardInfo("ecard1", "19", "Mew", 274894, null, ["Super Psywave"], ["holo", "reverse"]),
+    };
+
+    [Fact]
+    public async Task Tcgdex_variants_choose_between_the_holo_and_the_regular_product()
+    {
+        var regular = await PairIndex().MatchAsync(new CardQuery(Game.Pokemon, "Yanma", "neo2", null, "36/75"), PairLookup);
+        Assert.Equal(274547, regular[0].IdProduct);
+        Assert.Equal(0.95, regular[0].Confidence);
+        Assert.Equal(274528, regular[1].IdProduct); // de holo als alternatief
+
+        var holo = await PairIndex().MatchAsync(new CardQuery(Game.Pokemon, "Yanma", "neo2", null, "17/75"), PairLookup);
+        Assert.Equal(274528, holo[0].IdProduct);
+    }
+
+    [Fact]
+    public async Task Without_clear_variants_what_claude_saw_decides()
+    {
+        var reverse = await PairIndex().MatchAsync(new CardQuery(Game.Pokemon, "Mew", "ecard1", null, "19/165", HoloArtwork: false), PairLookup);
+        Assert.Equal(274930, reverse[0].IdProduct);
+
+        var holo = await PairIndex().MatchAsync(new CardQuery(Game.Pokemon, "Mew", "ecard1", null, "19/165", HoloArtwork: true), PairLookup);
+        Assert.Equal(274894, holo[0].IdProduct);
+
+        // Niets bekend: TCGdex' product.
+        var unknown = await PairIndex().MatchAsync(new CardQuery(Game.Pokemon, "Mew", "ecard1", null, "19/165"), PairLookup);
+        Assert.Equal(274894, unknown[0].IdProduct);
+    }
+
+    [Fact]
+    public void Holo_question_uses_variants_first()
+    {
+        PokemonCardInfo Card(params string[] variants) => new("x", "1", "X", 1, null, null, variants.Length == 0 ? null : variants);
+
+        Assert.True(PokemonIndex.IsHolo(Card("holo"), false));
+        Assert.False(PokemonIndex.IsHolo(Card("normal", "reverse"), true));
+        Assert.True(PokemonIndex.IsHolo(Card("holo", "normal"), true));
+        Assert.False(PokemonIndex.IsHolo(Card("holo", "reverse"), false)); // Expedition: twijfel, dus Claude
+        Assert.Null(PokemonIndex.IsHolo(Card(), null));
+        Assert.Equal(CardQuery.From(new RecognitionResult { Game = Game.Pokemon, IsFoil = true, IsReverseHolo = true }).HoloArtwork, false);
+        Assert.Null(CardQuery.From(new RecognitionResult { Game = Game.Magic, IsFoil = true }).HoloArtwork);
+    }
+
     [Theory]
     [InlineData("37/64", 64)]
     [InlineData("69/111 (1st Edition)", 111)]
