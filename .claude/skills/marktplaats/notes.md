@@ -35,3 +35,7 @@ Openbare repo: geen persoonlijke gegevens (naam, e-mail, postcode, adres) of wac
      `features.urlFeature` (€ 10,39). Advertentievorm radio `bundle-selection`: kies **`#feature-FREE`** (niet PLUS
      € 1,29 / PREMIUM € 4,89). Controleer vóór plaatsen dat er "Totaal:€ 0,00" staat.
    - Knop "Plaats je advertentie" (submit).
+
+## Valkuilen
+- Een half ingevuld plaatsformulier blokkeert wegnavigeren ("pagina verlaten?"); de tab reageert dan niet meer op CDP.
+  `browser.mjs open` zet dat nu uit; hangt de tab toch, dan `browser.mjs reset` (sluit de tab, login blijft).

@@ -9,6 +9,7 @@
 //   node browser.mjs shot <uit.png>             screenshot van de tab
 //   node browser.mjs url                        huidige url en titel
 //   node browser.mjs download <url> <uit-bestand>  bestand van de CardScanner-server ophalen (foto's)
+//   node browser.mjs reset                      Marktplaats-tab sluiten (als hij hangt); de login blijft bewaard
 //
 // Alles gebeurt in één vaste tab op www.marktplaats.nl; andere tabs (Cardmarket) blijven met rust.
 
@@ -71,10 +72,22 @@ async function main() {
     return;
   }
 
+  if (command === 'reset') {
+    const targets = await listTargets({ host: HOST, port: PORT });
+    for (const t of targets.filter((t) => t.type === 'page' && isMarktplaats(t.url))) {
+      await fetch(`http://${HOST}:${PORT}/json/close/${t.id}`);
+    }
+
+    console.log(JSON.stringify({ closed: true }));
+    return;
+  }
+
   const session = await marktplaatsTab();
   try {
     switch (command) {
       case 'open': {
+        // Een half ingevuld formulier vraagt "pagina verlaten?" en blokkeert de tab; dat voorkomen.
+        await session.evaluate(`window.onbeforeunload = null; window.addEventListener('beforeunload', (e) => e.stopImmediatePropagation(), true); true`, { timeoutMs: 5000 }).catch(() => {});
         await session.send('Page.enable');
         await session.send('Page.navigate', { url: args[0] ?? HOME });
         await waitLoaded(session);
@@ -118,7 +131,7 @@ async function main() {
         break;
       }
       default:
-        console.error('Gebruik: node browser.mjs open|url|text|eval|upload|shot|download ...');
+        console.error('Gebruik: node browser.mjs open|url|text|eval|upload|shot|download|reset ...');
         process.exitCode = 2;
     }
   } finally {
