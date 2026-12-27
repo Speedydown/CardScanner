@@ -24,6 +24,16 @@ public sealed class CatalogRefreshService(CatalogService catalog, IOptions<Catal
             {
                 logger.LogError(ex, "Catalogus verversen mislukt; volgende poging over {Interval}", options.Value.CheckInterval);
             }
+
+            try
+            {
+                // Na het laden: setnamen voor kandidaten op naam (snel uit de cache, de eerste keer via TCGdex).
+                await catalog.LearnPokemonExpansionsAsync(stoppingToken);
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "Pokemon-sets leren mislukt; volgende poging over {Interval}", options.Value.CheckInterval);
+            }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }

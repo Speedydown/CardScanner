@@ -142,6 +142,112 @@ public sealed class PokemonIndexTests
         Assert.Null(index.ResolveSet("XX", "Unknown"));
     }
 
+    // ---- Als set + nummer van Claude niet kloppen ----
+
+    private const int Jungle = 1525;
+    private const int NeoDiscovery = 1532;
+
+    private static PokemonIndex WideIndex() => new(
+        [
+            .. Products,
+            new(273834, "Gloom [Poisonpowder | Foul Odor]", Jungle),
+            new(273999, "Gloom [Petal Dance]", 1600),
+            new(273532, "Weedle [Multiply]", 1600),
+            new(275100, "Weedle [Poison Sting]", NeoDiscovery),
+        ],
+        [
+            .. Sets,
+            new("base2", "Jungle", 64),
+            new("base3", "Fossil", 62),
+            new("neo2", "Neo Discovery", 75),
+        ]);
+
+    private static readonly FakeLookup WideLookup = new()
+    {
+        ["base3-37"] = new PokemonCardInfo("base3", "37", "Kabuto", null, null),
+        ["base2-37"] = new PokemonCardInfo("base2", "37", "Gloom", 273834, "https://assets/base2/37/high.png", ["Poisonpowder", "Foul Odor"]),
+        ["neo1-70"] = new PokemonCardInfo("neo1", "70", "Pineco", null, null),
+        ["neo2-70"] = new PokemonCardInfo("neo2", "70", "Weedle", 275100, null, ["Poison Sting"]),
+        ["neo1-69"] = new PokemonCardInfo("neo1", "69", "Onix", 274469, null, ["Screech", "Rage"]),
+    };
+
+    [Fact]
+    public async Task Claudes_alternative_set_is_tried_when_the_main_set_does_not_match()
+    {
+        // Claude: Fossil 37/62 (fout), alternatief Jungle 37/64.
+        var query = new CardQuery(Game.Pokemon, "Gloom", "base3", "Fossil", "37/62",
+            [new RecognitionAlternative { Name = "Gloom", SetCode = "Jungle", CollectorNumber = "37/64", Confidence = 0.85 }]);
+
+        var candidates = await WideIndex().MatchAsync(query, WideLookup);
+
+        Assert.Equal(273834, candidates[0].IdProduct);
+        Assert.Equal("Jungle", candidates[0].SetName);
+        Assert.Equal("37", candidates[0].CollectorNumber);
+        Assert.Equal(0.9, candidates[0].Confidence); // niet de eerste keus van Claude
+    }
+
+    [Fact]
+    public async Task The_total_after_the_slash_finds_the_set_when_claude_named_the_wrong_one()
+    {
+        // Claude: Neo Genesis 70/75, maar Neo Genesis heeft 111 kaarten; Neo Discovery heeft er 75.
+        var candidates = await WideIndex().MatchAsync(new CardQuery(Game.Pokemon, "Weedle", "neo1", "Neo Genesis", "70/75"), WideLookup);
+
+        Assert.Equal(275100, candidates[0].IdProduct);
+        Assert.Equal("neo2", candidates[0].SetCode);
+        Assert.Equal("Neo Discovery", candidates[0].SetName);
+    }
+
+    [Fact]
+    public void Lookup_attempts_are_ordered_deduplicated_and_limited()
+    {
+        var query = new CardQuery(Game.Pokemon, "Weedle", "neo1", null, "70/75",
+        [
+            new RecognitionAlternative { Name = "Weedle", SetCode = "Neo Genesis (Unlimited)", CollectorNumber = "70/75", Confidence = 0.04 },
+            new RecognitionAlternative { Name = "Weedle", SetCode = "Jungle", CollectorNumber = "70", Confidence = 0.2 },
+        ]);
+
+        var attempts = WideIndex().LookupAttempts(query);
+
+        Assert.Equal(["neo1-70", "base2-70", "neo2-70"], attempts.Select(a => $"{a.Set.Id}-{a.Number}"));
+        Assert.True(attempts.Count <= PokemonIndex.MaxLookups);
+    }
+
+    [Fact]
+    public void Loose_set_names_from_alternatives_resolve()
+    {
+        var index = WideIndex();
+
+        Assert.Equal("neo1", index.ResolveSetLoose("Neo Genesis (Unlimited)", null)?.Id);
+        Assert.Equal("base2", index.ResolveSetLoose("base9 (Jungle, reverse holo)", null)?.Id);
+        Assert.Null(index.ResolveSetLoose("Nothing (at all)", null));
+    }
+
+    [Fact]
+    public async Task Learned_expansions_give_name_candidates_a_set_and_put_the_named_set_first()
+    {
+        var index = WideIndex();
+        Assert.True(index.TryLearn(WideLookup["base2-37"]));
+        Assert.False(index.TryLearn(WideLookup["neo1-70"])); // geen idProduct: niets te leren
+        Assert.True(index.KnowsExpansion("base2"));
+
+        // Geen TCGdex-treffer (lege lookup): terugval op naam, Jungle (genoemd door Claude) eerst en met setnaam.
+        var candidates = await index.MatchAsync(new CardQuery(Game.Pokemon, "Gloom", "base3", null, "37/64"), new FakeLookup());
+
+        Assert.Equal([273834, 273999], candidates.Select(c => c.IdProduct));
+        Assert.Equal("Jungle", candidates[0].SetName);
+        Assert.Equal(0.4, candidates[0].Confidence);
+        Assert.Null(candidates[1].SetName);
+    }
+
+    [Theory]
+    [InlineData("37/64", 64)]
+    [InlineData("69/111 (1st Edition)", 111)]
+    [InlineData("70 / 75", 75)]
+    [InlineData("146", null)]
+    [InlineData("12/", null)]
+    [InlineData(null, null)]
+    public void Number_total_is_parsed(string? number, int? total) => Assert.Equal(total, CardText.NumberTotal(number));
+
     internal sealed class FakeLookup : Dictionary<string, PokemonCardInfo>, IPokemonCardLookup
     {
         public Task<PokemonCardInfo?> GetCardAsync(string setId, string number, CancellationToken ct = default)

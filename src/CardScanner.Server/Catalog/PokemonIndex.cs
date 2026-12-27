@@ -82,46 +82,54 @@ public sealed class PokemonIndex
     public IReadOnlyList<CardmarketProduct> FindByName(string? name) =>
         _byBaseName.GetValueOrDefault(CardText.PokemonBaseName(name)) ?? (IReadOnlyList<CardmarketProduct>)[];
 
+    /// <summary>Zoveel set + nummer-combinaties worden hooguit bij TCGdex nagevraagd per herkenning.</summary>
+    public const int MaxLookups = 8;
+
     public async Task<List<CardCandidate>> MatchAsync(CardQuery query, IPokemonCardLookup lookup, CancellationToken ct = default)
     {
-        var set = ResolveSet(query.SetCode, query.SetName);
         var name = CardText.PokemonBaseName(query.Name);
-        var number = CardText.NormalizeNumber(query.CollectorNumber);
+        var attempts = LookupAttempts(query);
 
-        // 1. Set + nummer via TCGdex → Cardmarket idProduct, gecontroleerd op de aanvallen in de Cardmarket-naam.
-        if (set is not null && number.Length > 0)
+        // 1. Set + nummer via TCGdex → Cardmarket idProduct, gecontroleerd op de naam en de aanvallen in de Cardmarket-naam.
+        //    Eerst wat Claude zegt, dan zijn alternatieven, dan de sets met het juiste totaal ("37/64" → een set van 64).
+        for (var i = 0; i < attempts.Count; i++)
         {
+            var (set, number) = attempts[i];
             var card = await lookup.GetCardAsync(set.Id, number, ct);
-            if (card is not null && (name.Length == 0 || NamesMatch(name, card)))
+            if (card is null || (name.Length > 0 && !NamesMatch(name, card)))
             {
-                var (product, confidence) = ResolveProduct(card, set, out var alternatives);
-                var id = product?.IdProduct ?? card.IdProduct;
-                if (id is not null)
-                {
-                    if (product is not null && confidence >= 1.0)
-                    {
-                        _expansionBySet[set.Id] = product.IdExpansion;
-                        _setByExpansion[product.IdExpansion] = set;
-                    }
-
-                    List<CardCandidate> result =
-                    [
-                        new()
-                        {
-                            Game = Game.Pokemon,
-                            IdProduct = id,
-                            Name = card.Name,
-                            SetCode = set.Id,
-                            SetName = set.Name,
-                            CollectorNumber = card.LocalId,
-                            ImageUrl = card.ImageUrl,
-                            Confidence = confidence,
-                        },
-                    ];
-                    result.AddRange(alternatives.Select(p => ToCandidate(p, 0.5)));
-                    return result;
-                }
+                continue;
             }
+
+            var (product, confidence) = ResolveProduct(card, set, out var alternatives);
+            var id = product?.IdProduct ?? card.IdProduct;
+            if (id is null)
+            {
+                continue;
+            }
+
+            if (product is not null && confidence >= 1.0)
+            {
+                Learn(set, product.IdExpansion);
+            }
+
+            List<CardCandidate> result =
+            [
+                new()
+                {
+                    Game = Game.Pokemon,
+                    IdProduct = id,
+                    Name = card.Name,
+                    SetCode = set.Id,
+                    SetName = set.Name,
+                    CollectorNumber = card.LocalId,
+                    ImageUrl = card.ImageUrl,
+                    // Niet de set + nummer die Claude als eerste noemde: iets minder zeker.
+                    Confidence = i == 0 ? confidence : Math.Round(confidence * 0.9, 2),
+                },
+            ];
+            result.AddRange(alternatives.Select(p => ToCandidate(p, 0.5)));
+            return result;
         }
 
         if (name.Length == 0)
@@ -129,9 +137,15 @@ public sealed class PokemonIndex
             return [];
         }
 
-        // 2. Kale naam in de productlijst, liefst binnen de bekende expansion van de set.
+        // 2. Kale naam in de productlijst. Printings in een set die Claude noemde (of met het juiste totaal) eerst,
+        //    voor zover bekend welke Cardmarket-expansion bij die set hoort.
         var byName = FindByName(name);
-        if (set is not null && _expansionBySet.TryGetValue(set.Id, out var expansion))
+        var preferred = attempts
+            .Select(a => _expansionBySet.TryGetValue(a.Set.Id, out var e) ? e : (int?)null)
+            .OfType<int>()
+            .ToHashSet();
+        var primary = ResolveSet(query.SetCode, query.SetName);
+        if (primary is not null && _expansionBySet.TryGetValue(primary.Id, out var expansion))
         {
             var inSet = byName.Where(p => p.IdExpansion == expansion).ToList();
             if (inSet.Count > 0)
@@ -141,9 +155,118 @@ public sealed class PokemonIndex
             }
         }
 
-        // 3. Alleen naam: alle printings als kandidaten.
+        // 3. Alleen naam: alle printings als kandidaten, die in een genoemde set eerst.
         var nameOnly = byName.Count == 1 ? 0.5 : 0.3;
-        return byName.Take(MaxCandidates).Select(p => ToCandidate(p, nameOnly)).ToList();
+        return byName
+            .OrderBy(p => preferred.Contains(p.IdExpansion) ? 0 : 1)
+            .Take(MaxCandidates)
+            .Select(p => ToCandidate(p, preferred.Contains(p.IdExpansion) ? Math.Max(nameOnly, 0.4) : nameOnly))
+            .ToList();
+    }
+
+    /// <summary>
+    /// De set + nummer-combinaties om bij TCGdex na te vragen, beste eerst: wat Claude zegt, zijn alternatieven (op
+    /// zekerheid) en dan elke set waarvan het officiële aantal kaarten gelijk is aan het totaal achter de schuine streep.
+    /// </summary>
+    internal List<(PokemonSet Set, string Number)> LookupAttempts(CardQuery query)
+    {
+        var attempts = new List<(PokemonSet Set, string Number)>();
+        void Add(PokemonSet? set, string? rawNumber)
+        {
+            var number = CardText.NormalizeNumber(rawNumber);
+            if (set is not null && number.Length > 0
+                && !attempts.Any(a => a.Set.Id.Equals(set.Id, StringComparison.OrdinalIgnoreCase) && a.Number == number))
+            {
+                attempts.Add((set, number));
+            }
+        }
+
+        var alternatives = (query.Alternatives ?? []).OrderByDescending(a => a.Confidence).ToList();
+        Add(ResolveSet(query.SetCode, query.SetName), query.CollectorNumber);
+        foreach (var alt in alternatives)
+        {
+            Add(ResolveSetLoose(alt.SetCode, alt.SetName), alt.CollectorNumber ?? query.CollectorNumber);
+        }
+
+        foreach (var rawNumber in alternatives.Select(a => a.CollectorNumber).Prepend(query.CollectorNumber))
+        {
+            if (CardText.NumberTotal(rawNumber) is int total)
+            {
+                foreach (var set in _setsById.Values.Where(s => s.OfficialCount == total).OrderBy(s => s.Id, StringComparer.Ordinal))
+                {
+                    Add(set, rawNumber);
+                }
+            }
+        }
+
+        return attempts.Take(MaxLookups).ToList();
+    }
+
+    /// <summary>
+    /// Als <see cref="ResolveSet"/>, maar ook voor wat Claude bij een alternatief schrijft: "Neo Genesis (Unlimited)",
+    /// "base6 (Legendary Collection, reverse holo)".
+    /// </summary>
+    public PokemonSet? ResolveSetLoose(string? setCode, string? setName)
+    {
+        if (ResolveSet(setCode, setName) is { } exact)
+        {
+            return exact;
+        }
+
+        foreach (var text in new[] { setCode, setName })
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                continue;
+            }
+
+            var open = text.IndexOf('(');
+            var parts = new List<string> { open > 0 ? text[..open] : text };
+            if (open >= 0)
+            {
+                parts.AddRange(text[(open + 1)..].TrimEnd(')').Split(','));
+            }
+
+            foreach (var part in parts)
+            {
+                if (ResolveSet(part.Trim(), null) is { } set)
+                {
+                    return set;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Leert van een TCGdex-kaart welke Cardmarket-expansion bij de set hoort, maar alleen als het idProduct bestaat en de
+    /// aanvallen in de Cardmarket-naam kloppen. Geeft true als dat lukte.
+    /// </summary>
+    public bool TryLearn(PokemonCardInfo card)
+    {
+        if (!_setsById.TryGetValue(card.SetId, out var set)
+            || card.IdProduct is not int id
+            || GetProduct(id) is not { } product
+            || MovesMatch(product, card) != true)
+        {
+            return false;
+        }
+
+        Learn(set, product.IdExpansion);
+        return true;
+    }
+
+    /// <summary>Weet de index al welke Cardmarket-expansion bij deze set hoort?</summary>
+    public bool KnowsExpansion(string setId) => _expansionBySet.ContainsKey(setId);
+
+    /// <summary>Alle TCGdex-sets.</summary>
+    public IReadOnlyCollection<PokemonSet> Sets => _setsById.Values;
+
+    private void Learn(PokemonSet set, int idExpansion)
+    {
+        _expansionBySet[set.Id] = idExpansion;
+        _setByExpansion[idExpansion] = set;
     }
 
     /// <summary>Zoeken op (een deel van) de naam, voor handmatig corrigeren. Exacte kale naam eerst.</summary>

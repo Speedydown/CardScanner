@@ -83,6 +83,25 @@ public static class CardText
         return s;
     }
 
+    /// <summary>Het totaal achter de schuine streep: "37/64" → 64, "69/111 (1st Edition)" → 111, "146" → null.</summary>
+    public static int? NumberTotal(string? value)
+    {
+        var slash = value?.IndexOf('/') ?? -1;
+        if (slash < 0)
+        {
+            return null;
+        }
+
+        var rest = value![(slash + 1)..].TrimStart();
+        var digits = 0;
+        while (digits < rest.Length && char.IsAsciiDigit(rest[digits]))
+        {
+            digits++;
+        }
+
+        return digits > 0 && int.TryParse(rest[..digits], out var total) && total > 0 ? total : null;
+    }
+
     /// <summary>
     /// De kale Pokemon-naam uit een Cardmarket-productnaam: "Onix [Rock Throw | Harden]" → "onix".
     /// Ook een nummer of set erachter ("Onix (69/111)", "Onix - 69/111") valt weg.

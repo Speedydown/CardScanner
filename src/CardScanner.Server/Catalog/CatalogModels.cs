@@ -3,9 +3,16 @@ using CardScanner.Core;
 namespace CardScanner.Server.Catalog;
 
 /// <summary>Wat er gezocht wordt: meestal de herkenning van Claude, of een handmatige correctie.</summary>
-public sealed record CardQuery(Game Game, string? Name, string? SetCode = null, string? SetName = null, string? CollectorNumber = null)
+/// <param name="Alternatives">Wat Claude ook mogelijk acht (andere set of ander nummer); Pokemon probeert die als set + nummer niet klopt.</param>
+public sealed record CardQuery(
+    Game Game,
+    string? Name,
+    string? SetCode = null,
+    string? SetName = null,
+    string? CollectorNumber = null,
+    IReadOnlyList<RecognitionAlternative>? Alternatives = null)
 {
-    public static CardQuery From(RecognitionResult r) => new(r.Game, r.Name, r.SetCode, r.SetName, r.CollectorNumber);
+    public static CardQuery From(RecognitionResult r) => new(r.Game, r.Name, r.SetCode, r.SetName, r.CollectorNumber, r.Alternatives);
 }
 
 /// <summary>Compacte Scryfall-printing (alleen wat matching en de app nodig hebben).</summary>

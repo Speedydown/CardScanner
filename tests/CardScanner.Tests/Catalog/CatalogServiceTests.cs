@@ -117,6 +117,27 @@ public sealed class CatalogServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Learns_pokemon_expansions_from_the_tcgdex_cache_so_search_results_show_the_set()
+    {
+        WriteFixtures();
+        var cards = Directory.CreateDirectory(Path.Combine(_cache, "tcgdex", "cards")).FullName;
+        File.WriteAllText(Path.Combine(cards, "neo1-81.json"),
+            """{"setId":"neo1","localId":"81","name":"Totodile","idProduct":274481,"imageUrl":null,"moves":["Leer","Fury Swipes"]}""");
+        File.WriteAllText(Path.Combine(cards, "kapot.json"), "{kapot");
+        using var sp = BuildServices();
+        var catalog = sp.GetRequiredService<CatalogService>();
+        await catalog.RefreshAsync();
+        Assert.Null(Assert.Single(catalog.Search(Game.Pokemon, "Totodile")).Card.SetName); // nog niet geleerd
+
+        var known = await catalog.LearnPokemonExpansionsAsync();
+
+        Assert.Equal(1, known); // neo1 uit de cache; base1 onbekend (geen download in de test)
+        var totodile = Assert.Single(catalog.Search(Game.Pokemon, "Totodile")).Card;
+        Assert.Equal("Neo Genesis", totodile.SetName);
+        Assert.Equal("neo1", totodile.SetCode);
+    }
+
+    [Fact]
     public async Task Search_returns_printings_with_prices()
     {
         WriteFixtures();

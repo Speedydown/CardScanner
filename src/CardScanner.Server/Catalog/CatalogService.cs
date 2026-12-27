@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using CardScanner.Core;
 using CardScanner.Server.Configuration;
 using Microsoft.Extensions.Options;
@@ -149,6 +150,58 @@ public sealed class CatalogService(
             })
             .ToList();
     }
+
+    /// <summary>
+    /// Leert voor zoveel mogelijk Pokemon-sets welke Cardmarket-expansion erbij hoort, zodat kandidaten op naam (en
+    /// zoekresultaten) een setnaam krijgen. Eerst uit de TCGdex-schijfcache, dan per onbekende set de eerste paar kaarten
+    /// bij TCGdex (één keer; daarna staan ze in de cache). Geeft het aantal sets waarvan de expansion bekend is.
+    /// </summary>
+    public async Task<int> LearnPokemonExpansionsAsync(CancellationToken ct = default)
+    {
+        if (_snapshot?.Pokemon is not { } index)
+        {
+            return 0;
+        }
+
+        var dir = Path.Combine(CacheDir, "tcgdex", "cards");
+        if (Directory.Exists(dir))
+        {
+            foreach (var file in Directory.EnumerateFiles(dir, "*.json"))
+            {
+                try
+                {
+                    await using var stream = File.OpenRead(file);
+                    if (await JsonSerializer.DeserializeAsync<PokemonCardInfo>(stream, CacheJson, ct) is { } card)
+                    {
+                        index.TryLearn(card);
+                    }
+                }
+                catch (Exception ex) when (ex is JsonException or IOException)
+                {
+                    logger.LogDebug(ex, "TCGdex-cache {File} overgeslagen", file);
+                }
+            }
+        }
+
+        foreach (var set in index.Sets.Where(s => !index.KnowsExpansion(s.Id)).ToList())
+        {
+            foreach (var number in LearnNumbers)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (await pokemonLookup.GetCardAsync(set.Id, number, ct) is { } card && index.TryLearn(card))
+                {
+                    break;
+                }
+            }
+        }
+
+        var known = index.Sets.Count(s => index.KnowsExpansion(s.Id));
+        logger.LogInformation("Pokemon: van {Known} van de {Total} sets is de Cardmarket-expansion bekend", known, index.Sets.Count);
+        return known;
+    }
+
+    private static readonly JsonSerializerOptions CacheJson = new(JsonSerializerDefaults.Web);
+    private static readonly string[] LearnNumbers = ["1", "2", "3"];
 
     /// <summary>De price-guide-regel voor een product, of null.</summary>
     public PriceGuideRow? GetPriceRow(Game game, int idProduct) =>
