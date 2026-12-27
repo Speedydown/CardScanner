@@ -14,6 +14,7 @@ public sealed class MagicIndex
     private readonly Dictionary<string, List<MagicCard>> _byName = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>> _setCodesByName = new(StringComparer.Ordinal);
     private readonly HashSet<string> _setCodes = new(StringComparer.Ordinal);
+    private readonly Dictionary<int, MagicCard> _byCardmarketId = new();
     private readonly List<(string Name, MagicCard Card)> _searchList = [];
     private readonly Dictionary<string, int> _printedTotal = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateOnly> _setReleased = new(StringComparer.Ordinal);
@@ -24,6 +25,11 @@ public sealed class MagicIndex
         {
             Count++;
             _setCodes.Add(card.SetCode);
+            if (card.CardmarketId is { } cardmarketId)
+            {
+                _byCardmarketId.TryAdd(cardmarketId, card);
+            }
+
             _bySetNumber.TryAdd((card.SetCode, CardText.NormalizeNumber(card.CollectorNumber)), card);
             if (int.TryParse(card.CollectorNumber, out var numeric) && numeric > (_printedTotal.GetValueOrDefault(card.SetCode)))
             {
@@ -99,6 +105,9 @@ public sealed class MagicIndex
 
         return result;
     }
+
+    /// <summary>De Scryfall-kaart bij een Cardmarket-idProduct.</summary>
+    public MagicCard? FindByCardmarketId(int idProduct) => _byCardmarketId.GetValueOrDefault(idProduct);
 
     public MagicCard? FindBySetAndNumber(string setCode, string collectorNumber) =>
         _bySetNumber.GetValueOrDefault((setCode.ToLowerInvariant(), CardText.NormalizeNumber(collectorNumber)));

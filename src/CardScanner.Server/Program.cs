@@ -44,6 +44,7 @@ builder.Services.AddScoped<QueueService>();
 builder.Services.Configure<CardmarketMailOptions>(builder.Configuration.GetSection(CardmarketMailOptions.SectionName));
 builder.Services.AddScoped<CardmarketSaleBooker>();
 builder.Services.AddScoped<CardmarketOrderService>();
+builder.Services.AddScoped<CardmarketStockImport>();
 builder.Services.AddSingleton<ICardmarketMailSource, ImapCardmarketMailSource>();
 builder.Services.AddSingleton<CardmarketMailSync>();
 builder.Services.AddHostedService<CardmarketMailWatcher>();

@@ -1,4 +1,4 @@
-﻿using CardScanner.Server.Api;
+using CardScanner.Server.Api;
 using CardScanner.Server.Data;
 
 namespace CardScanner.Server.Sales;
@@ -45,6 +45,9 @@ public static class CardmarketMailEndpoints
         app.MapPost("/api/orders/shipped", async (ShipmentsRequest request, CardmarketOrderService orders, CancellationToken ct) =>
             Results.Ok(new { updated = await orders.MarkAsync(request.Shipments ?? [], shipped: true, ct) }));
 
+        // De bestaande Cardmarket-voorraad (uitgelezen uit Stock → My Offers) in de eigen database zetten.
+        app.MapPost("/api/inventory/import/cardmarket", async (CardmarketStockImportRequest request, CardmarketStockImport import, CancellationToken ct) =>
+            Results.Ok(await import.ImportAsync(request, ct)));
         app.MapGet("/orders", () => Results.Content(OrdersPage.Value, "text/html; charset=utf-8"));
 
         return app;

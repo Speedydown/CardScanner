@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using CardScanner.Core;
 using CardScanner.Server.Data;
@@ -38,6 +38,14 @@ public sealed record CardTraderPostResult(
     long? ProductId,
     string? Properties,
     string? Error);
+
+public sealed class CardTraderUnlistRequest
+{
+    public Game? Game { get; set; }
+    public List<int>? ItemIds { get; set; }
+}
+
+public sealed record CardTraderUnlistSummary(int Removed, int Failed, List<int> FailedItemIds);
 
 public sealed record CardTraderPostSummary(bool DryRun, int Listed, int Failed, List<CardTraderPostResult> Results);
 
@@ -260,6 +268,41 @@ public sealed class CardTraderSync(
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>
+    /// Haalt aanbiedingen van CardTrader af (product verwijderen) zonder de kaart uit de voorraad te halen.
+    /// Selectie op spel en/of item-id's; zonder selectie gebeurt er niets.
+    /// </summary>
+    public async Task<CardTraderUnlistSummary> UnlistAsync(CardTraderUnlistRequest request, CancellationToken ct)
+    {
+        if (request.Game is null && (request.ItemIds is null || request.ItemIds.Count == 0))
+        {
+            return new CardTraderUnlistSummary(0, 0, []);
+        }
+
+        var query = db.Listings.Where(l => l.Channel == Channel);
+        if (request.Game is { } game)
+        {
+            query = query.Where(l => l.QueueItem!.Game == game);
+        }
+
+        if (request.ItemIds is { Count: > 0 } ids)
+        {
+            query = query.Where(l => ids.Contains(l.QueueItemId));
+        }
+
+        var listings = await query.OrderBy(l => l.QueueItemId).ToListAsync(ct);
+        var failed = new List<int>();
+        foreach (var listing in listings)
+        {
+            await ReconcileAsync(listing, removing: true, ct);
+            if (db.Entry(listing).State != EntityState.Detached)
+            {
+                failed.Add(listing.QueueItemId);
+            }
+        }
+
+        return new CardTraderUnlistSummary(listings.Count - failed.Count, failed.Count, failed);
+    }
     /// <summary>Verkopen op CardTrader afboeken, annuleringen terugdraaien en mislukte aanpassingen opnieuw proberen.</summary>
     public async Task<CardTraderOrderSyncResult> SyncOrdersAsync(CancellationToken ct)
     {

@@ -1,4 +1,4 @@
-﻿using CardScanner.Server.Data;
+using CardScanner.Server.Data;
 using CardScanner.Server.Queue;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -51,6 +51,10 @@ public static class CardTraderEndpoints
                 ? Results.Ok(await sync.PostAsync(request, ct))
                 : Results.Problem("CardTrader:Token is niet ingesteld.", statusCode: StatusCodes.Status409Conflict));
 
+        app.MapPost("/api/cardtrader/unlist", async (CardTraderUnlistRequest request, CardTraderSync sync, IOptionsMonitor<CardTraderOptions> options, CancellationToken ct) =>
+            options.CurrentValue.Enabled
+                ? Results.Ok(await sync.UnlistAsync(request, ct))
+                : Results.Problem("CardTrader:Token is niet ingesteld.", statusCode: StatusCodes.Status409Conflict));
         app.MapPost("/api/cardtrader/sync", async (CardTraderWatcher watcher, IOptionsMonitor<CardTraderOptions> options, CancellationToken ct) =>
         {
             if (!options.CurrentValue.Enabled)

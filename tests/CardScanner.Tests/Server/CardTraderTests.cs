@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Nodes;
+using System.Text.Json.Nodes;
 using CardScanner.Core;
 using CardScanner.Server.CardTrader;
 using CardScanner.Server.Data;
@@ -156,6 +156,24 @@ public sealed class CardTraderTests : IAsyncLifetime
         Assert.Single(_api.Deleted);
     }
 
+    [Fact]
+    public async Task Unlisting_by_game_removes_the_product_but_keeps_the_item()
+    {
+        var bolt = await ListedBoltAsync(quantity: 1);
+
+        using var scope = _services.CreateScope();
+        var sync = scope.ServiceProvider.GetRequiredService<CardTraderSync>();
+        Assert.Equal(0, (await sync.UnlistAsync(new CardTraderUnlistRequest(), CancellationToken.None)).Removed);
+        Assert.Equal(0, (await sync.UnlistAsync(new CardTraderUnlistRequest { Game = Game.Pokemon }, CancellationToken.None)).Removed);
+
+        var result = await sync.UnlistAsync(new CardTraderUnlistRequest { Game = Game.Magic }, CancellationToken.None);
+
+        Assert.Equal((1, 0), (result.Removed, result.Failed));
+        Assert.Single(_api.Deleted);
+        var db = scope.ServiceProvider.GetRequiredService<CardScannerDbContext>();
+        Assert.Empty(await db.Listings.ToListAsync());
+        Assert.NotNull(await db.QueueItems.FindAsync(bolt));
+    }
     [Fact]
     public async Task A_failed_update_is_retried_later()
     {
