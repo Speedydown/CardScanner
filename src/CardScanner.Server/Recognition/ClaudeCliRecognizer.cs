@@ -21,10 +21,7 @@ public sealed class ClaudeCliRecognizer(IOptions<ClaudeOptions> options, ILogger
         var cliPath = ResolveCliPath(_options.CliPath)
             ?? throw new ClaudeRecognitionException("Claude Code CLI niet gevonden. Zet Claude:CliPath of installeer claude.");
 
-        var workRoot = string.IsNullOrWhiteSpace(_options.WorkPath)
-            ? Path.Combine(Path.GetTempPath(), "cardscanner-claude")
-            : _options.WorkPath;
-        var workDir = Directory.CreateDirectory(Path.Combine(workRoot, Guid.NewGuid().ToString("N"))).FullName;
+        var workDir = CreateWorkDir();
         try
         {
             var frontName = "front" + ImageFormat.Detect(front).Extension;
@@ -44,6 +41,41 @@ public sealed class ClaudeCliRecognizer(IOptions<ClaudeOptions> options, ILogger
         {
             TryDelete(workDir);
         }
+    }
+
+    public async Task<PrintingChoice?> PickPrintingAsync(byte[] front, IReadOnlyList<byte[]> candidates, CancellationToken cancellationToken)
+    {
+        var cliPath = ResolveCliPath(_options.CliPath)
+            ?? throw new ClaudeRecognitionException("Claude Code CLI niet gevonden. Zet Claude:CliPath of installeer claude.");
+
+        var workDir = CreateWorkDir();
+        try
+        {
+            var frontName = "photo" + ImageFormat.Detect(front).Extension;
+            await File.WriteAllBytesAsync(Path.Combine(workDir, frontName), front, cancellationToken);
+            var names = new List<string>(candidates.Count);
+            for (var i = 0; i < candidates.Count; i++)
+            {
+                var name = $"candidate-{i + 1}" + ImageFormat.Detect(candidates[i]).Extension;
+                await File.WriteAllBytesAsync(Path.Combine(workDir, name), candidates[i], cancellationToken);
+                names.Add(name);
+            }
+
+            var stdout = await RunAsync(cliPath, workDir, RecognitionPrompt.BuildPickCliPrompt(frontName, names), cancellationToken);
+            return ClaudeResponseParser.ParsePick(GetCliResult(stdout), candidates.Count);
+        }
+        finally
+        {
+            TryDelete(workDir);
+        }
+    }
+
+    private string CreateWorkDir()
+    {
+        var workRoot = string.IsNullOrWhiteSpace(_options.WorkPath)
+            ? Path.Combine(Path.GetTempPath(), "cardscanner-claude")
+            : _options.WorkPath;
+        return Directory.CreateDirectory(Path.Combine(workRoot, Guid.NewGuid().ToString("N"))).FullName;
     }
 
     /// <summary>De argumenten voor <c>claude</c>; de prompt gaat via stdin.</summary>
@@ -116,7 +148,10 @@ public sealed class ClaudeCliRecognizer(IOptions<ClaudeOptions> options, ILogger
     }
 
     /// <summary>Leest de JSON-uitvoer van <c>claude -p --output-format json</c> en parset het veld <c>result</c>.</summary>
-    internal static RecognitionResult ParseCliOutput(string stdout)
+    internal static RecognitionResult ParseCliOutput(string stdout) => ClaudeResponseParser.Parse(GetCliResult(stdout));
+
+    /// <summary>Het veld <c>result</c> uit de JSON-uitvoer van <c>claude -p --output-format json</c>; gooit bij een fout.</summary>
+    internal static string? GetCliResult(string stdout)
     {
         JsonElement root;
         try
@@ -137,7 +172,7 @@ public sealed class ClaudeCliRecognizer(IOptions<ClaudeOptions> options, ILogger
             throw new ClaudeRecognitionException($"claude meldde een fout ({subtype}): {Truncate(result ?? stdout)}");
         }
 
-        return ClaudeResponseParser.Parse(result);
+        return result;
     }
 
     private async Task<string> RunAsync(string cliPath, string workDir, string prompt, CancellationToken cancellationToken)

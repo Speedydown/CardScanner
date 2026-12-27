@@ -228,9 +228,41 @@ public sealed class MagicIndexTests
     {
         var candidates = Lands.Match(new CardQuery(Game.Magic, "Mountain", "mir", null, null, Artist: artist));
 
-        Assert.Equal([8355, 8356], candidates.Select(c => c.IdProduct!.Value).Order());
+        // Zonder nummer is de set een gok: de Mirage-printings voorop, de rest erachter om op het oog te vergelijken.
+        Assert.Equal([8355, 8356], candidates.Take(2).Select(c => c.IdProduct!.Value).Order());
+        Assert.Equal(6, candidates.Count);
+        Assert.True(candidates[0].Confidence < 0.9);
     }
 
+    [Fact]
+    public void Without_a_number_a_guessed_alternative_set_is_not_treated_as_sure()
+    {
+        // Claude gokte Urza's Saga met Mercadian Masques als alternatief; MMQ heeft ook een Rob Alexander-Mountain.
+        var query = new CardQuery(Game.Magic, "Mountain", "usg", "Urza's Saga", null,
+            [new RecognitionAlternative { Name = "Mountain", SetCode = "mmq", Confidence = 0.15 }], Artist: "Rob Alexander");
+
+        var candidates = Lands.Match(query);
+
+        Assert.Equal([11719, 9977], candidates.Select(c => c.IdProduct!.Value));
+        Assert.True(candidates[0].Confidence < 0.9);
+    }
+    [Fact]
+    public void The_border_colour_separates_reprints_with_the_same_artwork()
+    {
+        // Battle Royale #118 is dezelfde afbeelding als Portal Second Age #160, maar met een witte rand.
+        var index = new MagicIndex(
+        [
+            new MagicCard("Mountain", "brb", "Battle Royale Box Set", "118", 14725, "https://img/brb-118.jpg", new DateOnly(1999, 11, 12), Artist: "Rob Alexander", BorderColor: "white"),
+            new MagicCard("Mountain", "mmq", "Mercadian Masques", "346", 11719, "https://img/mmq-346.jpg", new DateOnly(1999, 10, 4), Artist: "Rob Alexander", BorderColor: "black"),
+            new MagicCard("Mountain", "p02", "Portal Second Age", "160", 9977, "https://img/p02-160.jpg", new DateOnly(1998, 6, 24), Artist: "Rob Alexander", BorderColor: "black"),
+        ]);
+
+        var black = index.Match(new CardQuery(Game.Magic, "Mountain", "mmq", null, null, Artist: "Rob Alexander", BorderColor: "black"));
+        var unknown = index.Match(new CardQuery(Game.Magic, "Mountain", "mmq", null, null, Artist: "Rob Alexander", BorderColor: "gold"));
+
+        Assert.Equal([11719, 9977], black.Select(c => c.IdProduct!.Value));
+        Assert.Equal(3, unknown.Count);
+    }
     [Theory]
     [InlineData("Rob Alexander", "Rob Alexander", true)]
     [InlineData("Illus. Rob Alexander", "Rob Alexander", true)]

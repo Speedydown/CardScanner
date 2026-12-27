@@ -147,7 +147,7 @@ public sealed class MagicIndex
         }
 
         // Oude kaarten (basic lands) hebben vaak geen nummer: de tekenaar die Claude las, scheidt dan de printings.
-        var printings = ByArtist(FindByName(name), query.Artist);
+        var printings = ByBorder(ByArtist(FindByName(name), query.Artist), query.BorderColor);
 
         // 2. Naam + collector number over alle printings: de set klopte niet, het nummer wel.
         var numbers = alternatives.Select(a => a.CollectorNumber).Prepend(query.CollectorNumber)
@@ -179,20 +179,38 @@ public sealed class MagicIndex
             }
 
             var inSet = printings.Where(c => sets.Contains(c.SetCode)).ToList();
-            if (inSet.Count > 0)
+            if (inSet.Count > 0 && numbers.Count > 0)
             {
                 var confidence = inSet.Count == 1 ? 0.9 : 0.7;
                 return inSet.Take(MaxCandidates).Select(c => ToCandidate(c, confidence)).ToList();
             }
+
+            if (inSet.Count > 0)
+            {
+                // Geen nummer gelezen: de set is een gok van Claude (oude basic lands). Die printings eerst, maar de rest
+                // erachter, zodat de foto nog met hun afbeeldingen vergeleken kan worden (CandidatePicker).
+                var rest = NameOnlyOrder(printings, primarySets, altSets).Where(c => !inSet.Contains(c));
+                return inSet.Select(c => ToCandidate(c, inSet.Count == 1 && printings.Count == 1 ? 0.9 : 0.6))
+                    .Concat(rest.Select(c => ToCandidate(c, 0.3)))
+                    .Take(MaxCandidates)
+                    .ToList();
+            }
         }
 
         // 4. Alleen naam: alle printings, die het dichtst bij de genoemde set(s) in tijd eerst, herdrukken achteraan.
-        var named = primarySets.Concat(altSets.SelectMany(a => a.Sets)).ToHashSet(StringComparer.Ordinal);
         var nameOnly = printings.Count == 1 ? 0.6 : 0.3;
-        var ordered = named.Count == 0
+        return NameOnlyOrder(printings, primarySets, altSets).Take(MaxCandidates).Select(c => ToCandidate(c, nameOnly)).ToList();
+    }
+
+    private List<MagicCard> NameOnlyOrder(
+        IReadOnlyList<MagicCard> printings,
+        IReadOnlySet<string> primarySets,
+        IEnumerable<(IReadOnlySet<string> Sets, string? Number)> altSets)
+    {
+        var named = primarySets.Concat(altSets.SelectMany(a => a.Sets)).ToHashSet(StringComparer.Ordinal);
+        return named.Count == 0
             ? printings.OrderBy(c => IsReprintSet(c.SetCode) ? 1 : 0).ToList() // stabiel: verder de bestaande volgorde
             : printings.OrderBy(c => IsReprintSet(c.SetCode) ? 1 : 0).ThenBy(c => DistanceInDays(c, named)).ToList();
-        return ordered.Take(MaxCandidates).Select(c => ToCandidate(c, nameOnly)).ToList();
     }
 
     /// <summary>Als <see cref="ResolveSetCodes"/>, maar ook voor "Neo Genesis (Unlimited)"-achtige tekst van een alternatief.</summary>
@@ -237,6 +255,19 @@ public sealed class MagicIndex
         }
 
         var matching = printings.Where(c => ArtistMatches(c.Artist, wanted)).ToList();
+        return matching.Count > 0 ? matching : printings;
+    }
+
+    /// <summary>Alleen de printings met de randkleur die Claude zag; alle printings als die er niet bij zit of onbekend is.</summary>
+    internal static IReadOnlyList<MagicCard> ByBorder(IReadOnlyList<MagicCard> printings, string? borderColor)
+    {
+        var wanted = borderColor?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(wanted))
+        {
+            return printings;
+        }
+
+        var matching = printings.Where(c => string.Equals(c.BorderColor, wanted, StringComparison.OrdinalIgnoreCase)).ToList();
         return matching.Count > 0 ? matching : printings;
     }
 

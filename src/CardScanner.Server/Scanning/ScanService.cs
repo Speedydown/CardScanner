@@ -17,7 +17,8 @@ public sealed class ScanService(
     CatalogService catalog,
     PriceService prices,
     TimeProvider timeProvider,
-    ILogger<ScanService> logger)
+    ILogger<ScanService> logger,
+    CandidatePicker? picker = null)
 {
     public async Task<ScanResult> ScanAsync(byte[] front, byte[]? back, Game? gameHint, CancellationToken ct)
     {
@@ -74,6 +75,12 @@ public sealed class ScanService(
         catch (CatalogNotReadyException)
         {
             logger.LogWarning("Scan {ScanId}: de catalogus is nog niet geladen; geen kandidaten", scan.Id);
+        }
+
+        // Twijfel tussen printings (geen nummer, verkeerde set): Claude vergelijkt de foto met hun afbeeldingen.
+        if (picker is not null)
+        {
+            result.Candidates = await picker.PickAsync(front, result.Candidates, ct);
         }
 
         var best = result.Candidates.FirstOrDefault(c => c.IdProduct is not null) ?? result.Candidates.FirstOrDefault();

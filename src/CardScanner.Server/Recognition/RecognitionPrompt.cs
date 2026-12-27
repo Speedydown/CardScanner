@@ -26,6 +26,7 @@ public static class RecognitionPrompt
         - set_name: the English set name, e.g. "Neo Genesis". null if unknown.
         - collector_number: exactly as printed, e.g. "69/111" or "123". null if not visible.
         - artist: the illustrator exactly as printed on the card (Magic: after "Illus."; Pokemon: after "Illus."), e.g. "Rob Alexander". null if not readable. Old cards (such as basic lands) often have no collector number: the artist then tells the printings apart, so read it carefully.
+        - border_color: Magic only: the colour of the outer card border: "black", "white", "silver", "gold" or "borderless". Reprints with the same artwork often differ only in border colour. null for Pokemon or if unsure.
         - language: the language the card is printed in ("English" or "Dutch"; another Cardmarket language name only if the card clearly is in that language).
         - is_foil: true if the card is foil/holographic (for Pokemon: a holo card with holographic artwork).
         - is_first_edition: true only if a "1st Edition" / "Edition 1" stamp is visible on the card.
@@ -86,6 +87,7 @@ public static class RecognitionPrompt
             ["set_name"] = Str("English set name", nullable: true),
             ["collector_number"] = Str("Collector number as printed, e.g. 69/111", nullable: true),
             ["artist"] = Str("Illustrator as printed on the card", nullable: true),
+            ["border_color"] = Str("Magic: outer border colour (black, white, silver, gold, borderless)", nullable: true),
             ["language"] = Enum(System.Enum.GetNames<Language>(), "Language the card is printed in"),
             ["is_foil"] = Bool("Foil or holographic"),
             ["is_first_edition"] = Bool("A 1st Edition stamp is visible"),
@@ -96,6 +98,29 @@ public static class RecognitionPrompt
             ["condition_confidence"] = Num("Confidence in the condition grade, 0 to 1"),
             ["alternatives"] = new JsonObject { ["type"] = "array", ["items"] = alternative },
         });
+    }
+
+    /// <summary>De prompt om de foto met de afbeeldingen van kandidaat-printings te vergelijken (CLI).</summary>
+    public static string BuildPickCliPrompt(string frontFileName, IReadOnlyList<string> candidateFileNames)
+    {
+        var list = string.Join("\n", candidateFileNames.Select((name, i) => $"- candidate {i + 1}: \"{name}\""));
+        return $$"""
+            You compare a photo of a trading card with official images of possible printings of that card.
+            The photo is the file "{{frontFileName}}" in the current directory. The candidate images are:
+            {{list}}
+            Read all files with the Read tool; do not use any other files or tools.
+
+            Decide which candidate is the SAME printing as the card in the photo. Compare carefully:
+            - the artwork itself (composition, colours, what is depicted);
+            - the text box: rules text versus only a large mana or energy symbol, flavor text, an empty box;
+            - the set symbol, the frame style and the border colour;
+            - the artist name and the copyright line at the bottom.
+            The photo may be rotated, blurry or badly lit; the candidate images are clean scans. Ignore differences in
+            lighting and colour cast, but not differences in the artwork or the text box.
+
+            Answer with ONLY one JSON object (no other text, no Markdown):
+            {"choice": <the candidate number, or null if none clearly matches>, "reason": "<one short sentence in Dutch>"}
+            """;
     }
 
     /// <summary>De volledige prompt voor de CLI: de instructies, welke bestanden te lezen en het schema.</summary>

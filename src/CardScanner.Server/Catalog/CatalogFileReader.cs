@@ -100,7 +100,8 @@ public static class CatalogFileReader
             image,
             released,
             string.Intern(dto.Lang ?? "en"),
-            artist is null ? null : string.Intern(artist));
+            artist is null ? null : string.Intern(artist),
+            dto.BorderColor is null ? null : string.Intern(dto.BorderColor));
     }
 
     /// <summary>Cardmarket price guide: <c>{ "version", "createdAt", "priceGuides": [ ... ] }</c>.</summary>
@@ -151,6 +152,7 @@ public static class CatalogFileReader
         [JsonPropertyName("cardmarket_id")] public int? CardmarketId { get; set; }
         [JsonPropertyName("released_at")] public string? ReleasedAt { get; set; }
         [JsonPropertyName("digital")] public bool Digital { get; set; }
+        [JsonPropertyName("border_color")] public string? BorderColor { get; set; }
         [JsonPropertyName("artist")] public string? Artist { get; set; }
         [JsonPropertyName("image_uris")] public ScryfallImageUrisDto? ImageUris { get; set; }
         [JsonPropertyName("card_faces")] public List<ScryfallFaceDto>? CardFaces { get; set; }

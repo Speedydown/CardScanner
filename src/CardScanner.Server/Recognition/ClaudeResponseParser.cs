@@ -14,6 +14,33 @@ namespace CardScanner.Server.Recognition;
 public static partial class ClaudeResponseParser
 {
     /// <exception cref="ClaudeResponseException">Geen (geldig) JSON-object, of een verplicht veld ontbreekt of is onbekend.</exception>
+    /// <summary>
+    /// Leest het antwoord op <see cref="RecognitionPrompt.BuildPickCliPrompt"/>: <c>{"choice": 2, "reason": "..."}</c>,
+    /// met choice vanaf 1. Null bij geen keuze, een ongeldig nummer of onleesbare tekst.
+    /// </summary>
+    public static PrintingChoice? ParsePick(string? text, int candidateCount)
+    {
+        if (string.IsNullOrWhiteSpace(text) || ExtractJsonObject(text) is not { } json)
+        {
+            return null;
+        }
+
+        using var doc = JsonDocument.Parse(json);
+        var fields = Normalize(doc.RootElement);
+        if (!fields.TryGetValue("choice", out var choice))
+        {
+            return null;
+        }
+
+        int? number = choice.ValueKind switch
+        {
+            JsonValueKind.Number when choice.TryGetInt32(out var n) => n,
+            JsonValueKind.String when int.TryParse(choice.GetString(), out var n) => n,
+            _ => null,
+        };
+        return number is int c && c >= 1 && c <= candidateCount ? new PrintingChoice(c - 1, GetString(fields, "reason")) : null;
+    }
+
     public static RecognitionResult Parse(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -46,6 +73,7 @@ public static partial class ClaudeResponseParser
             SetName = GetString(fields, "setname"),
             CollectorNumber = GetString(fields, "collectornumber", "number"),
             Artist = GetString(fields, "artist", "illustrator"),
+            BorderColor = GetString(fields, "bordercolor", "border")?.Trim().ToLowerInvariant(),
             Language = ParseLanguage(GetString(fields, "language"), text),
             IsFoil = GetBool(fields, "isfoil", "foil"),
             IsFirstEdition = GetBool(fields, "isfirstedition", "firstedition"),

@@ -30,6 +30,14 @@ builder.Services.AddCardCatalog(builder.Configuration);
 builder.Services.AddCardRecognition(builder.Configuration);
 builder.Services.AddSingleton<PhotoStore>();
 builder.Services.AddScoped<ScanService>();
+builder.Services.AddTransient<CandidatePicker>();
+builder.Services.AddHttpClient(CandidatePicker.HttpClientName, http =>
+{
+    http.Timeout = TimeSpan.FromSeconds(15);
+    // Scryfall wil een User-Agent en Accept-header.
+    http.DefaultRequestHeaders.UserAgent.ParseAdd("CardScanner/1.0");
+    http.DefaultRequestHeaders.Accept.ParseAdd("image/*");
+});
 builder.Services.AddScoped<QueueService>();
 
 var app = builder.Build();

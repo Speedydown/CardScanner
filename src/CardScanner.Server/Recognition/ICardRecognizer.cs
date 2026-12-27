@@ -10,7 +10,18 @@ public interface ICardRecognizer
     /// <param name="back">Optionele foto van de achterkant.</param>
     /// <exception cref="ClaudeRecognitionException">Claude gaf geen bruikbaar antwoord, of de aanroep mislukte.</exception>
     Task<RecognitionResult> RecognizeAsync(byte[] front, byte[]? back, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Vergelijkt de foto met de afbeeldingen van kandidaat-printings en kiest welke dezelfde printing is (afbeelding,
+    /// tekstvak, setsymbool, rand). Null als de implementatie dat niet kan of geen enkele duidelijk past.
+    /// </summary>
+    /// <param name="candidates">De afbeeldingen van de kandidaten, in volgorde; de keuze is een index in deze lijst.</param>
+    Task<PrintingChoice?> PickPrintingAsync(byte[] front, IReadOnlyList<byte[]> candidates, CancellationToken cancellationToken) =>
+        Task.FromResult<PrintingChoice?>(null);
 }
+
+/// <summary>De kandidaat (index, vanaf 0) die volgens Claude dezelfde printing is als de foto, met de reden.</summary>
+public sealed record PrintingChoice(int Index, string? Reason);
 
 /// <summary>De herkenning is mislukt (proces/API-fout, time-out of onbruikbaar antwoord).</summary>
 public class ClaudeRecognitionException(string message, Exception? inner = null) : Exception(message, inner);
