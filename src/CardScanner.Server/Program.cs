@@ -5,6 +5,7 @@ using CardScanner.Server.Configuration;
 using CardScanner.Server.Data;
 using CardScanner.Server.Ebay;
 using CardScanner.Server.Health;
+using CardScanner.Server.Listings;
 using CardScanner.Server.Network;
 using CardScanner.Server.Pricing;
 using CardScanner.Server.Queue;
@@ -77,6 +78,7 @@ app.MapCardmarketMailEndpoints();
 app.MapCardmarketTaskEndpoints();
 app.MapCardTraderEndpoints();
 app.MapEbayEndpoints();
+app.MapManualListingEndpoints();
 
 app.Run();
 

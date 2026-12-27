@@ -182,6 +182,18 @@ Het skelet staat er (Node 22+, ESM, geen dependencies; werkwijze in `tools/cardm
 - Verandert de voorraad, dan worden aantal en prijs bijgewerkt (`bulk_update_price_quantity`); bij 0 wordt de offer ingetrokken en het inventory item verwijderd. Elke `Ebay:PollMinutes` (15) leest de server de orders (Fulfillment API): betaald → afboeken (ExternalRef `orderId/lineItemId`, kanaal eBay), geannuleerd → terugdraaien.
 - Koppelen (eenmalig): eBay-developeraccount met een Production-keyset en een RuName; `Set-EbayApp` (deploy\Deploy-Server.ps1) zet ClientId, ClientSecret en RuName op server. Dan `GET /api/ebay/connect` (naar de eBay-toestemming) en `POST /api/ebay/connect {code}` met de code (of de hele URL) waar eBay daarna naartoe stuurt. Het refresh token (18 maanden geldig) komt in `ebay-token.json` in de cachemap op server (C:\CardScanner\cache; de service mag alleen daar schrijven) (`Ebay:TokenFile`), of in `Ebay:RefreshToken`.
 - `GET /api/ebay` (status), `POST /api/ebay/post {itemIds?, minPrice?, dryRun}`, `POST /api/ebay/sync`, `POST /api/ebay/unlist {itemIds}`, `GET /api/ebay/listings`. Zonder koppeling geeft een dry-run alleen titel en prijs.
+### Marktplaats (topkaarten, via de browser)
+
+Marktplaats heeft geen API voor particulieren. De Claude-skill `.claude/skills/marktplaats` houdt daarom een klein aantal
+topkaarten (standaard 10 advertenties, kaarten vanaf € 15) bij via de ingelogde Edge (CDP, poort 9334): advertenties van
+kaarten die elders verkocht zijn gaan eraf, verkopen via Marktplaats worden afgeboekt met `POST /api/queue/{id}/sold`
+(channel `Marktplaats`, dan volgen CardTrader, eBay en de Cardmarket-taken vanzelf), en er wordt aangevuld met de
+duurste kaarten die er nog niet staan. Rustig tempo, alleen gratis basisadvertenties; reageren op kopers doet Teake zelf.
+De server houdt bij wat waar staat: `GET /api/listings?channel=Marktplaats` (met `available`),
+`GET /api/listings/candidates?channel=&minPrice=&limit=&game=`, `POST /api/listings` en
+`DELETE /api/listings/{channel}/{itemId}`. Kanalen die de server zelf beheert (CardTrader, eBay, Cardmarket) worden daar
+geweigerd.
+
 ## Niet-doelen
 
 - Geen eigen login of multi-user.
