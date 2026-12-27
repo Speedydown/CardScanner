@@ -38,6 +38,9 @@ public sealed record CardmarketMail(DateTimeOffset Date, string Subject, string?
 public sealed record CardmarketMailSyncResult(
     bool Enabled, int Mails, int Booked, int AlreadyBooked, int Reverted, List<string> Unmatched, string? Error)
 {
+    /// <summary>Aantal "Please ship"-mails verwerkt tot een bestelling.</summary>
+    public int Orders { get; init; }
+
     public static CardmarketMailSyncResult Disabled() => new(false, 0, 0, 0, 0, [], null);
 }
 
@@ -76,7 +79,7 @@ public sealed class ImapCardmarketMailSource : ICardmarketMailSource
                 }
 
                 string? body = null;
-                if (parsed.Kind == CardmarketMailKind.Sold)
+                if (parsed.Kind is CardmarketMailKind.Sold or CardmarketMailKind.PleaseShip)
                 {
                     var message = await folder.GetMessageAsync(summary.UniqueId, ct);
                     body = message.TextBody ?? HtmlToText(message.HtmlBody);
@@ -146,7 +149,8 @@ public sealed class CardmarketMailSync(
     {
         using var scope = scopes.CreateScope();
         var booker = scope.ServiceProvider.GetRequiredService<CardmarketSaleBooker>();
-        int count = 0, booked = 0, already = 0, reverted = 0;
+        var orders = scope.ServiceProvider.GetRequiredService<CardmarketOrderService>();
+        int count = 0, booked = 0, already = 0, reverted = 0, orderCount = 0;
         var unmatched = new List<string>();
         foreach (var mail in mails.OrderBy(m => m.Date))
         {
@@ -164,13 +168,33 @@ public sealed class CardmarketMailSync(
                 already += result.AlreadyBooked;
                 unmatched.AddRange(result.Unmatched.Select(u => $"zending {subject.Shipment}: {u}"));
             }
+            else if (subject.Kind == CardmarketMailKind.PleaseShip)
+            {
+                // Betaald: de bestelling met het adres voor het verzendlabel. De inhoud boekt ook af, voor het geval
+                // de SOLD-mail gemist is (zelfde regels, dus geen dubbele afboeking).
+                if (CardmarketMailParser.ParseOrder(mail.Body) is { } order)
+                {
+                    await orders.UpsertAsync(subject.Shipment, order, mail.Date, ct);
+                    orderCount++;
+                }
+
+                var result = await booker.BookAsync(subject.Shipment, CardmarketMailParser.ParseArticles(mail.Body), ct);
+                booked += result.Booked;
+                already += result.AlreadyBooked;
+                unmatched.AddRange(result.Unmatched.Select(u => $"zending {subject.Shipment}: {u}"));
+            }
+            else if (subject.Kind == CardmarketMailKind.Arrived)
+            {
+                await orders.SetStatusAsync(subject.Shipment, Data.CardmarketOrderStatus.Arrived, ct);
+            }
             else if (subject.Kind == CardmarketMailKind.Cancelled)
             {
                 reverted += await booker.CancelAsync(subject.Shipment, ct);
+                await orders.SetStatusAsync(subject.Shipment, Data.CardmarketOrderStatus.Cancelled, ct);
             }
         }
 
-        return new CardmarketMailSyncResult(true, count, booked, already, reverted, unmatched, null);
+        return new CardmarketMailSyncResult(true, count, booked, already, reverted, unmatched, null) { Orders = orderCount };
     }
 }
 

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.RegularExpressions;
 using CardScanner.Core;
 
@@ -11,9 +11,15 @@ public enum CardmarketMailKind
     Sold,
     /// <summary>"Shipment 123 ... Cancelled" of "... has been cancelled": de bestelling is geannuleerd.</summary>
     Cancelled,
+    /// <summary>"Shipment 123 for Koper: Please ship" (ook de herinnering met "!"): betaald, met het verzendadres.</summary>
+    PleaseShip,
+    /// <summary>"Shipment 123 for Koper: Arrival": de koper heeft de zending ontvangen.</summary>
+    Arrived,
 }
 
 public sealed record CardmarketMailSubject(CardmarketMailKind Kind, string Shipment);
+
+public sealed record CardmarketOrderInfo(string Buyer, List<string> Address, List<string> ArticleLines, decimal? Total);
 
 /// <summary>Een regel uit "Contents:" van een Cardmarket-verkoopmail.</summary>
 public sealed record CardmarketSoldArticle(
@@ -61,6 +67,14 @@ public static partial class CardmarketMailParser
         if (subject.TrimEnd().EndsWith(": SOLD", StringComparison.OrdinalIgnoreCase))
         {
             kind = CardmarketMailKind.Sold;
+        }
+        else if (subject.Contains(": Please ship", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = CardmarketMailKind.PleaseShip;
+        }
+        else if (subject.Contains(": Arrival", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = CardmarketMailKind.Arrived;
         }
         else if (subject.Contains("cancelled", StringComparison.OrdinalIgnoreCase)
                  && !subject.Contains("requested", StringComparison.OrdinalIgnoreCase))
@@ -139,6 +153,43 @@ public static partial class CardmarketMailParser
             IsReverseHolo: extras.Contains("reverse"),
             IsFirstEdition: extras.Contains("first ed") || extras.Contains("1st ed"),
             price);
+    }
+
+    /// <summary>
+    /// Koper, verzendadres en totaal uit een "Please ship"-mail. Het adres staat tussen de regel "Status: ..." en
+    /// "Tracking:".
+    /// </summary>
+    public static CardmarketOrderInfo? ParseOrder(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return null;
+        }
+
+        var lines = body.Replace("\r", "").Split('\n').Select(l => l.Trim()).ToList();
+        var buyer = lines.FirstOrDefault(l => l.StartsWith("Buyer:", StringComparison.OrdinalIgnoreCase))?[6..].Trim();
+        var status = lines.FindIndex(l => l.StartsWith("Status:", StringComparison.OrdinalIgnoreCase));
+        var tracking = lines.FindIndex(l => l.StartsWith("Tracking:", StringComparison.OrdinalIgnoreCase));
+        if (buyer is null || status < 0 || tracking <= status)
+        {
+            return null;
+        }
+
+        var address = lines.Skip(status + 1).Take(tracking - status - 1).Where(l => l.Length > 0).ToList();
+        if (address.Count == 0)
+        {
+            return null;
+        }
+
+        decimal? total = null;
+        var totalLine = lines.FirstOrDefault(l => l.StartsWith("Total sale price:", StringComparison.OrdinalIgnoreCase));
+        if (totalLine is not null)
+        {
+            total = ParsePrice(totalLine["Total sale price:".Length..].Replace("EUR", "").Trim());
+        }
+
+        var articles = lines.Where(l => ArticleRegex().IsMatch(l)).ToList();
+        return new CardmarketOrderInfo(buyer, address, articles, total);
     }
 
     public static Condition? ParseCondition(string text) => text.Trim().ToUpperInvariant() switch

@@ -1,4 +1,4 @@
-using CardScanner.Core;
+﻿using CardScanner.Core;
 using CardScanner.Server.Data;
 using CardScanner.Server.Queue;
 using CardScanner.Server.Sales;
@@ -48,6 +48,7 @@ public sealed class CardmarketMailTests : IAsyncLifetime
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<QueueService>();
         services.AddScoped<CardmarketSaleBooker>();
+        services.AddScoped<CardmarketOrderService>();
         _services = services.BuildServiceProvider();
         using var scope = _services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<CardScannerDbContext>().Database.EnsureCreatedAsync();
@@ -64,7 +65,9 @@ public sealed class CardmarketMailTests : IAsyncLifetime
     [InlineData("Shipment #1263579418 for CityOfCards has been cancelled: Shipping deadline expired", CardmarketMailKind.Cancelled, "1263579418")]
     [InlineData("Shipment 1263579418 with CityOfCards: Cancelled", CardmarketMailKind.Cancelled, "1263579418")]
     [InlineData("Shipment 1263579418 with CityOfCards: Cancellation requested", CardmarketMailKind.Other, "1263579418")]
-    [InlineData("Shipment 1263579418 for CityOfCards: Please ship", CardmarketMailKind.Other, "1263579418")]
+    [InlineData("Shipment 1263579418 for CityOfCards: Please ship", CardmarketMailKind.PleaseShip, "1263579418")]
+    [InlineData("Shipment 1263579418 for CityOfCards: Please ship!", CardmarketMailKind.PleaseShip, "1263579418")]
+    [InlineData("Shipment 1263579418 for CityOfCards: Arrival", CardmarketMailKind.Arrived, "1263579418")]
     public void Parses_the_subject(string subject, CardmarketMailKind kind, string shipment)
     {
         var parsed = CardmarketMailParser.ParseSubject(subject);
@@ -165,6 +168,80 @@ public sealed class CardmarketMailTests : IAsyncLifetime
         var sync = new CardmarketMailSync(new StaticOptions(new CardmarketMailOptions()), new NoMail(),
             _services.GetRequiredService<IServiceScopeFactory>(), NullLogger<CardmarketMailSync>.Instance);
         Assert.False((await sync.SyncAsync(CancellationToken.None)).Enabled);
+    }
+
+    // Opbouw van een echte "Please ship"-mail (naam en adres verzonnen).
+    private const string PleaseShipBody = """
+        Hello Teake,
+
+        1247853656 <https://www.cardmarket.com/Orders/1247853656>  for Koper99 has been paid on 26.12.2026.
+
+        Shipment 1247853656
+        Seller: Speedydown
+        Buyer: Koper99
+        Status: Paid
+
+        Jan Jansen
+        Voorbeeldstraat 1
+        1234 AB Ergens
+        Netherlands
+
+        Tracking:
+
+        Total sale price: 11,60 EUR
+        Commission: 0,05 EUR
+
+        Contents:
+
+        ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        5x Guilty Conscience (Scourge) - C - English - NM 0,15 EUR
+        Shipping 10,85 EUR
+        ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        Total 11,60 EUR
+        """;
+
+    [Fact]
+    public void Parses_buyer_address_and_total_of_a_please_ship_mail()
+    {
+        var order = CardmarketMailParser.ParseOrder(PleaseShipBody);
+
+        Assert.NotNull(order);
+        Assert.Equal("Koper99", order.Buyer);
+        Assert.Equal(["Jan Jansen", "Voorbeeldstraat 1", "1234 AB Ergens", "Netherlands"], order.Address);
+        Assert.Equal(11.60m, order.Total);
+        Assert.Single(order.ArticleLines);
+        Assert.Null(CardmarketMailParser.ParseOrder(SoldBody)); // SOLD heeft geen adres
+    }
+
+    [Fact]
+    public async Task Please_ship_creates_an_order_to_ship_and_arrival_closes_it()
+    {
+        var sync = new CardmarketMailSync(new StaticOptions(new CardmarketMailOptions()), new NoMail(),
+            _services.GetRequiredService<IServiceScopeFactory>(), NullLogger<CardmarketMailSync>.Instance);
+        var paid = new CardmarketMail(DateTimeOffset.UtcNow.AddDays(-1), "Shipment 1247853656 for Koper99: Please ship", PleaseShipBody);
+        var reminder = new CardmarketMail(DateTimeOffset.UtcNow, "Shipment 1247853656 for Koper99: Please ship!", PleaseShipBody);
+
+        var result = await sync.ProcessAsync([paid, reminder], CancellationToken.None);
+
+        Assert.Equal(2, result.Orders);
+        using (var scope = _services.CreateScope())
+        {
+            var orders = scope.ServiceProvider.GetRequiredService<CardmarketOrderService>();
+            var order = Assert.Single(await orders.ListAsync(null, CancellationToken.None));
+            Assert.Equal(("1247853656", "Koper99", 5, "ToShip"), (order.Shipment, order.Buyer, order.CardCount, order.Status));
+            Assert.Equal(4, order.Address.Count);
+
+            await orders.MarkAsync(["1247853656"], shipped: false, CancellationToken.None);
+            Assert.NotNull((await orders.ListAsync(null, CancellationToken.None))[0].LabelPrintedAt);
+        }
+
+        await sync.ProcessAsync([new CardmarketMail(DateTimeOffset.UtcNow, "Shipment 1247853656 for Koper99: Arrival", null)], CancellationToken.None);
+        using (var scope = _services.CreateScope())
+        {
+            var orders = scope.ServiceProvider.GetRequiredService<CardmarketOrderService>();
+            Assert.Empty(await orders.ListAsync(null, CancellationToken.None));
+            Assert.Single(await orders.ListAsync(CardScanner.Server.Data.CardmarketOrderStatus.Arrived, CancellationToken.None));
+        }
     }
 
     private static int Add(CardScannerDbContext db, string name, string set, Condition condition, int quantity, QueueStatus status,

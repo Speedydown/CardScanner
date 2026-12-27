@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace CardScanner.Server.Data;
@@ -11,6 +11,7 @@ public class CardScannerDbContext(DbContextOptions<CardScannerDbContext> options
     public DbSet<Scan> Scans => Set<Scan>();
     public DbSet<QueueItem> QueueItems => Set<QueueItem>();
     public DbSet<Sale> Sales => Set<Sale>();
+    public DbSet<CardmarketOrder> CardmarketOrders => Set<CardmarketOrder>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -84,6 +85,19 @@ public class CardScannerDbContext(DbContextOptions<CardScannerDbContext> options
             // Dezelfde verkoop (bv. een Cardmarket-order) twee keer melden telt één keer.
             e.HasIndex(x => new { x.QueueItemId, x.Channel, x.ExternalRef }).IsUnique();
             e.HasIndex(x => x.SoldAt);
+        });
+
+        modelBuilder.Entity<CardmarketOrder>(e =>
+        {
+            e.ToTable("CardmarketOrders");
+            e.HasKey(x => x.Shipment);
+            e.Property(x => x.Shipment).HasMaxLength(32);
+            e.Property(x => x.Buyer).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Address).HasMaxLength(1000).IsRequired();
+            e.Property(x => x.Articles).HasMaxLength(8000).IsRequired();
+            e.Property(x => x.Total).HasPrecision(10, 2);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            e.HasIndex(x => x.Status);
         });
     }
 }

@@ -1,3 +1,6 @@
+﻿using CardScanner.Server.Api;
+using CardScanner.Server.Data;
+
 namespace CardScanner.Server.Sales;
 
 public static class CardmarketMailEndpoints
@@ -21,6 +24,39 @@ public static class CardmarketMailEndpoints
         app.MapPost("/api/sales/mail/sync", async (CardmarketMailSync sync, CancellationToken ct) =>
             Results.Ok(await sync.SyncAsync(ct)));
 
+        // De bestellingen die verstuurd moeten worden, met het adres; de pagina /orders maakt er labels van.
+        app.MapGet("/api/orders", async (string? status, CardmarketOrderService orders, IConfiguration config, CancellationToken ct) =>
+        {
+            if (!QueryParsing.TryParseOptionalEnum<CardmarketOrderStatus>(status, out var s))
+            {
+                return QueryParsing.InvalidValue("status", $"status moet een van {QueryParsing.Names<CardmarketOrderStatus>()} zijn.");
+            }
+
+            return Results.Ok(new
+            {
+                returnAddress = config["Shipping:ReturnAddress"],
+                orders = await orders.ListAsync(s, ct),
+            });
+        });
+
+        app.MapPost("/api/orders/printed", async (ShipmentsRequest request, CardmarketOrderService orders, CancellationToken ct) =>
+            Results.Ok(new { updated = await orders.MarkAsync(request.Shipments ?? [], shipped: false, ct) }));
+
+        app.MapPost("/api/orders/shipped", async (ShipmentsRequest request, CardmarketOrderService orders, CancellationToken ct) =>
+            Results.Ok(new { updated = await orders.MarkAsync(request.Shipments ?? [], shipped: true, ct) }));
+
+        app.MapGet("/orders", () => Results.Content(OrdersPage.Value, "text/html; charset=utf-8"));
+
         return app;
     }
+
+    public sealed record ShipmentsRequest(List<string>? Shipments);
+
+    private static readonly Lazy<string> OrdersPage = new(() =>
+    {
+        using var stream = typeof(CardmarketMailEndpoints).Assembly.GetManifestResourceStream("CardScanner.Server.Sales.orders.html")
+            ?? throw new InvalidOperationException("orders.html ontbreekt als embedded resource.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    });
 }

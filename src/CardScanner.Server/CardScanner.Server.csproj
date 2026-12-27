@@ -5,6 +5,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Sales\orders.html" LogicalName="CardScanner.Server.Sales.orders.html" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="CardScanner.Tests" />
   </ItemGroup>
 

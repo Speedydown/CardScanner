@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using CardScanner.Core;
@@ -84,5 +84,18 @@ public sealed class PriceAndHealthApiTests : IDisposable
 
         _factory.RemoteIp = IPAddress.IPv6Loopback;
         Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/api/queue")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Orders_page_and_api_are_served()
+    {
+        var page = await _client.GetAsync("/orders");
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Equal("text/html", page.Content.Headers.ContentType!.MediaType);
+        Assert.Contains("Labels printen", await page.Content.ReadAsStringAsync());
+
+        using var orders = JsonDocument.Parse(await _client.GetStringAsync("/api/orders"));
+        Assert.Equal(0, orders.RootElement.GetProperty("orders").GetArrayLength());
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync("/api/orders?status=Nope")).StatusCode);
     }
 }

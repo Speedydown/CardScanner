@@ -1,4 +1,4 @@
-using CardScanner.Core;
+﻿using CardScanner.Core;
 
 namespace CardScanner.Server.Data;
 
@@ -58,4 +58,31 @@ public class Sale
     public string Channel { get; set; } = "";
     public string? ExternalRef { get; set; }
     public DateTime SoldAt { get; set; }
+}
+
+/// <summary>Een Cardmarket-bestelling die verstuurd moet worden (uit de mail "Please ship"), met het verzendadres.</summary>
+public class CardmarketOrder
+{
+    /// <summary>Het zendingnummer van Cardmarket.</summary>
+    public string Shipment { get; set; } = "";
+    public string Buyer { get; set; } = "";
+    /// <summary>Het verzendadres, regels gescheiden door \n.</summary>
+    public string Address { get; set; } = "";
+    /// <summary>De artikelregels uit de mail, gescheiden door \n.</summary>
+    public string Articles { get; set; } = "";
+    public int CardCount { get; set; }
+    public decimal? Total { get; set; }
+    public CardmarketOrderStatus Status { get; set; } = CardmarketOrderStatus.ToShip;
+    public DateTime PaidAt { get; set; }
+    public DateTime? LabelPrintedAt { get; set; }
+    public DateTime? ShippedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+public enum CardmarketOrderStatus
+{
+    ToShip,
+    Shipped,
+    Arrived,
+    Cancelled,
 }

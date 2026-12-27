@@ -160,6 +160,12 @@ Het skelet staat er (Node 22+, ESM, geen dependencies; werkwijze in `tools/cardm
 - `... Cancelled` / `... has been cancelled`: de verkopen van die zending worden teruggedraaid (item terug op Posted).
 - `POST /api/sales/mail/sync` leest meteen. Wachtwoord zetten: `. .\deploy\Deploy-Server.ps1; Set-CardmarketMailPassword` (vraagt het verborgen).
 
+## Verzendlabels (http://server:5090/orders)
+
+- Een `Please ship`-mail (betaald) maakt een bestelling in de tabel CardmarketOrders met koper, verzendadres (de regels tussen `Status:` en `Tracking:`), inhoud en totaal. `Arrival` zet hem op Arrived, een annulering op Cancelled. De inhoud boekt ook af (zelfde ExternalRef als bij SOLD, dus niet dubbel).
+- De pagina `/orders` toont de bestellingen per status en print adreslabels op A4-stickervellen met twee verzendlabels: per helft 6 vakken (2 x 3, 105 x 49,5 mm), dus 12 per vel. 'Begin bij vak' slaat gebruikte vakken over. Na het printen worden de labels als geprint gemarkeerd; 'Verstuurd' zet de bestelling op Shipped.
+- API: `GET /api/orders?status=`, `POST /api/orders/printed` en `/shipped` met `{ "shipments": [...] }`. Optioneel afzenderregel: `Shipping:ReturnAddress` (alleen in appsettings.Production.json, persoonsgegevens niet in git).
+
 ## Niet-doelen
 
 - Geen eigen login of multi-user.

@@ -42,6 +42,7 @@ builder.Services.AddHttpClient(CandidatePicker.HttpClientName, http =>
 builder.Services.AddScoped<QueueService>();
 builder.Services.Configure<CardmarketMailOptions>(builder.Configuration.GetSection(CardmarketMailOptions.SectionName));
 builder.Services.AddScoped<CardmarketSaleBooker>();
+builder.Services.AddScoped<CardmarketOrderService>();
 builder.Services.AddSingleton<ICardmarketMailSource, ImapCardmarketMailSource>();
 builder.Services.AddSingleton<CardmarketMailSync>();
 builder.Services.AddHostedService<CardmarketMailWatcher>();
