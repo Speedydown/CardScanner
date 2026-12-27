@@ -42,8 +42,11 @@ Noemt Teake andere getallen ("vul aan tot 15", "vanaf 25 euro"), gebruik die.
 ## Werkwijze
 
 1. **Ingelogd?** `browser.mjs open https://www.marktplaats.nl/my-account/sell/index.html`. Kom je op
-   `/identity/.../login`, vraag Teake dan (skill `ask-user`, of gewoon in de chat) om in dat Edge-venster in te loggen.
-   Log nooit zelf in en vraag nooit om zijn wachtwoord.
+   `/identity/.../login`, dan vult de LastPass-extensie in die Edge e-mail en wachtwoord zelf in (Teake heeft gezegd
+   dat je dan mag inloggen). Wacht een paar seconden, controleer alleen of beide velden gevuld zijn (`value.length > 0`,
+   **lees of toon de waarde nooit**), zet "Ingelogd blijven" aan en klik "Inloggen met je e-mailadres". Zijn de velden
+   leeg, komt er een captcha of een verificatiecode, vraag Teake dan (skill `ask-user`, of in de chat) om in dat
+   Edge-venster in te loggen. Typ nooit zelf een wachtwoord en vraag er nooit om.
 2. **Wat staat er?** Lees de pagina "Mijn advertenties" (`text`, of `eval` voor de links): per advertentie het
    nummer (`m` + cijfers, uit de link `/v/.../m1234567890-...`), de titel en de status (actief, verkocht, verlopen,
    verwijderd). Haal daarnaast `GET /api/listings?channel=Marktplaats` op.
