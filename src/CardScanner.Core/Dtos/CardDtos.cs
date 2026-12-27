@@ -59,6 +59,9 @@ public sealed class RecognitionResult
     public Condition Condition { get; set; } = Condition.NM;
     public string? ConditionReasoning { get; set; }
 
+    /// <summary>De tekenaar zoals op de kaart gedrukt ("Illus. Rob Alexander"); helpt bij kaarten zonder nummer, zoals oude basic lands.</summary>
+    public string? Artist { get; set; }
+
     /// <summary>Zekerheid over de identificatie (naam, set, nummer), tussen 0 en 1.</summary>
     public double Confidence { get; set; }
 

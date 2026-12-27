@@ -25,6 +25,7 @@ public static class RecognitionPrompt
         - set_code: the set code (Magic: the Scryfall/expansion code such as "dmu"; Pokemon: the set id such as "neo1", or the set symbol's abbreviation if you are unsure). null if unknown.
         - set_name: the English set name, e.g. "Neo Genesis". null if unknown.
         - collector_number: exactly as printed, e.g. "69/111" or "123". null if not visible.
+        - artist: the illustrator exactly as printed on the card (Magic: after "Illus."; Pokemon: after "Illus."), e.g. "Rob Alexander". null if not readable. Old cards (such as basic lands) often have no collector number: the artist then tells the printings apart, so read it carefully.
         - language: the language the card is printed in ("English" or "Dutch"; another Cardmarket language name only if the card clearly is in that language).
         - is_foil: true if the card is foil/holographic (for Pokemon: a holo card with holographic artwork).
         - is_first_edition: true only if a "1st Edition" / "Edition 1" stamp is visible on the card.
@@ -84,6 +85,7 @@ public static class RecognitionPrompt
             ["set_code"] = Str("Set code, e.g. dmu or neo1", nullable: true),
             ["set_name"] = Str("English set name", nullable: true),
             ["collector_number"] = Str("Collector number as printed, e.g. 69/111", nullable: true),
+            ["artist"] = Str("Illustrator as printed on the card", nullable: true),
             ["language"] = Enum(System.Enum.GetNames<Language>(), "Language the card is printed in"),
             ["is_foil"] = Bool("Foil or holographic"),
             ["is_first_edition"] = Bool("A 1st Edition stamp is visible"),

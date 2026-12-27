@@ -62,6 +62,14 @@ public sealed class ClaudeResponseParserTests
     }
 
     [Fact]
+    public void Parses_the_artist()
+    {
+        var withArtist = OnixJson.Replace("\"confidence\": 0.93,", "\"confidence\": 0.93,\n  \"artist\": \"Rob Alexander\",");
+
+        Assert.Equal("Rob Alexander", ClaudeResponseParser.Parse(withArtist).Artist);
+        Assert.Null(ClaudeResponseParser.Parse(OnixJson).Artist);
+    }
+    [Fact]
     public void Keeps_the_raw_json_object_for_the_scan()
     {
         var text = "Here you go:\n" + OnixJson + "\nGood luck!";

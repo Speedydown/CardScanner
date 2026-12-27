@@ -190,4 +190,57 @@ public sealed class MagicIndexTests
 
     [Fact]
     public void Printed_total_is_the_highest_plain_number() => Assert.Equal(145, Old.PrintedTotal("lgn"));
+
+    private static readonly MagicIndex Lands = new(
+    [
+        new MagicCard("Mountain", "mir", "Mirage", "346", 8355, null, new DateOnly(1996, 10, 8), Artist: "John Avon"),
+        new MagicCard("Mountain", "mir", "Mirage", "347", 8356, null, new DateOnly(1996, 10, 8), Artist: "Bob Eggleton"),
+        new MagicCard("Mountain", "tmp", "Tempest", "345", 6000, null, new DateOnly(1997, 10, 14), Artist: "Mark Poole"),
+        new MagicCard("Mountain", "p02", "Portal Second Age", "160", 9977, null, new DateOnly(1998, 6, 24), Artist: "Rob Alexander"),
+        new MagicCard("Mountain", "mmq", "Mercadian Masques", "346", 11719, null, new DateOnly(1999, 10, 4), Artist: "Rob Alexander"),
+        new MagicCard("Mountain", "mrd", "Mirrodin", "301", 301, null, new DateOnly(2003, 10, 2), Artist: "Martina Pilcerova"),
+    ]);
+
+    [Fact]
+    public void Without_a_number_the_artist_picks_the_printing_even_if_the_named_set_is_wrong()
+    {
+        // Claude zag geen nummer en gokte Mirage, maar las wel "Illus. Rob Alexander": dat is Portal Second Age.
+        var query = new CardQuery(Game.Magic, "Mountain", "mir", "Mirage", null,
+            [new RecognitionAlternative { Name = "Mountain", SetCode = "tmp", Confidence = 0.1 }], Artist: "Illus. Rob Alexander");
+
+        var candidates = Lands.Match(query);
+
+        Assert.Equal([9977, 11719], candidates.Select(c => c.IdProduct));
+    }
+
+    [Fact]
+    public void Artist_in_the_named_set_narrows_that_set()
+    {
+        var candidates = Lands.Match(new CardQuery(Game.Magic, "Mountain", "mir", null, null, Artist: "Bob Eggleton"));
+
+        Assert.Equal(8356, Assert.Single(candidates).IdProduct);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Unknown Painter")]
+    public void An_unknown_or_missing_artist_keeps_all_printings(string? artist)
+    {
+        var candidates = Lands.Match(new CardQuery(Game.Magic, "Mountain", "mir", null, null, Artist: artist));
+
+        Assert.Equal([8355, 8356], candidates.Select(c => c.IdProduct!.Value).Order());
+    }
+
+    [Theory]
+    [InlineData("Rob Alexander", "Rob Alexander", true)]
+    [InlineData("Illus. Rob Alexander", "Rob Alexander", true)]
+    [InlineData("R. Alexander", "Rob Alexander", true)]
+    [InlineData("Rob Alexander", "Rob Alexander & Iain McCaig", true)]
+    [InlineData("John Avon", "Rob Alexander", false)]
+    public void Artist_matching_is_lenient(string read, string printed, bool match)
+    {
+        var card = new MagicCard("Mountain", "x", "X", "1", 1, null, null, Artist: printed);
+
+        Assert.Equal(match, MagicIndex.ByArtist([card, card with { Artist = "Nobody Else" }], read).Count == 1);
+    }
 }

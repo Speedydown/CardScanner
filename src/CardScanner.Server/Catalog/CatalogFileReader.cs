@@ -90,6 +90,7 @@ public static class CatalogFileReader
 
         var image = dto.ImageUris?.Normal ?? dto.CardFaces?.FirstOrDefault()?.ImageUris?.Normal;
         DateOnly? released = DateOnly.TryParse(dto.ReleasedAt, out var d) ? d : null;
+        var artist = dto.Artist ?? dto.CardFaces?.FirstOrDefault()?.Artist;
         return new MagicCard(
             dto.Name,
             string.Intern(dto.Set.ToLowerInvariant()),
@@ -98,7 +99,8 @@ public static class CatalogFileReader
             dto.CardmarketId,
             image,
             released,
-            string.Intern(dto.Lang ?? "en"));
+            string.Intern(dto.Lang ?? "en"),
+            artist is null ? null : string.Intern(artist));
     }
 
     /// <summary>Cardmarket price guide: <c>{ "version", "createdAt", "priceGuides": [ ... ] }</c>.</summary>
@@ -149,6 +151,7 @@ public static class CatalogFileReader
         [JsonPropertyName("cardmarket_id")] public int? CardmarketId { get; set; }
         [JsonPropertyName("released_at")] public string? ReleasedAt { get; set; }
         [JsonPropertyName("digital")] public bool Digital { get; set; }
+        [JsonPropertyName("artist")] public string? Artist { get; set; }
         [JsonPropertyName("image_uris")] public ScryfallImageUrisDto? ImageUris { get; set; }
         [JsonPropertyName("card_faces")] public List<ScryfallFaceDto>? CardFaces { get; set; }
     }
@@ -156,6 +159,7 @@ public static class CatalogFileReader
     internal sealed class ScryfallFaceDto
     {
         [JsonPropertyName("image_uris")] public ScryfallImageUrisDto? ImageUris { get; set; }
+        [JsonPropertyName("artist")] public string? Artist { get; set; }
     }
 
     internal sealed class ScryfallImageUrisDto

@@ -146,7 +146,8 @@ public sealed class MagicIndex
             return [];
         }
 
-        var printings = FindByName(name);
+        // Oude kaarten (basic lands) hebben vaak geen nummer: de tekenaar die Claude las, scheidt dan de printings.
+        var printings = ByArtist(FindByName(name), query.Artist);
 
         // 2. Naam + collector number over alle printings: de set klopte niet, het nummer wel.
         var numbers = alternatives.Select(a => a.CollectorNumber).Prepend(query.CollectorNumber)
@@ -222,6 +223,56 @@ public sealed class MagicIndex
     public static bool IsReprintSet(string setCode) =>
         setCode is "plst" or "sld" or "slc" or "mb1" or "mb2" or "fmb1" or "cmb1" or "cmb2" or "sunf"
         || (setCode.Length == 4 && setCode[0] == 'p');
+
+    /// <summary>
+    /// Alleen de printings van de tekenaar die Claude las; alle printings als die er niet bij zit (verkeerd gelezen) of
+    /// als Claude geen tekenaar gaf.
+    /// </summary>
+    internal static IReadOnlyList<MagicCard> ByArtist(IReadOnlyList<MagicCard> printings, string? artist)
+    {
+        var wanted = NormalizeArtist(artist);
+        if (wanted.Length < 3)
+        {
+            return printings;
+        }
+
+        var matching = printings.Where(c => ArtistMatches(c.Artist, wanted)).ToList();
+        return matching.Count > 0 ? matching : printings;
+    }
+
+    private static bool ArtistMatches(string? cardArtist, string wanted)
+    {
+        var artist = NormalizeArtist(cardArtist);
+        if (artist.Length == 0)
+        {
+            return false;
+        }
+
+        // "Rob Alexander" moet ook "Rob Alexander & Iain McCaig" vinden, en "R. Alexander" de achternaam.
+        return artist == wanted
+            || artist.Contains(wanted, StringComparison.Ordinal)
+            || wanted.Contains(artist, StringComparison.Ordinal)
+            || LastName(artist) == LastName(wanted);
+    }
+
+    private static string LastName(string normalized) => normalized.Split(' ').Last();
+
+    private static string NormalizeArtist(string? artist)
+    {
+        if (string.IsNullOrWhiteSpace(artist))
+        {
+            return "";
+        }
+
+        var text = artist.Trim();
+        if (text.StartsWith("illus", StringComparison.OrdinalIgnoreCase))
+        {
+            text = text[(text.IndexOfAny([' ', '.']) is var i and >= 0 ? i + 1 : text.Length)..];
+        }
+
+        var letters = new string(text.ToLowerInvariant().Select(ch => char.IsLetter(ch) ? ch : ' ').ToArray());
+        return string.Join(' ', letters.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
 
     /// <summary>Het hoogste gewone (numerieke) collector number in een set, als benadering van het gedrukte totaal.</summary>
     public int? PrintedTotal(string setCode) => _printedTotal.TryGetValue(setCode, out var total) ? total : null;

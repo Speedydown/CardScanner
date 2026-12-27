@@ -11,12 +11,14 @@ public sealed record CardQuery(
     string? SetName = null,
     string? CollectorNumber = null,
     IReadOnlyList<RecognitionAlternative>? Alternatives = null,
-    bool? HoloArtwork = null)
+    bool? HoloArtwork = null,
+    string? Artist = null)
 {
     /// <summary>Pokemon: heeft de kaart een holo-afbeelding (holo, geen reverse holo)? Onderscheidt holo- en niet-holoproducten.</summary>
     public static CardQuery From(RecognitionResult r) => new(
         r.Game, r.Name, r.SetCode, r.SetName, r.CollectorNumber, r.Alternatives,
-        r.Game == Game.Pokemon ? r.IsFoil && !r.IsReverseHolo : null);
+        r.Game == Game.Pokemon ? r.IsFoil && !r.IsReverseHolo : null,
+        r.Artist);
 }
 
 /// <summary>Compacte Scryfall-printing (alleen wat matching en de app nodig hebben).</summary>
@@ -28,7 +30,8 @@ public sealed record MagicCard(
     int? CardmarketId,
     string? ImageUrl,
     DateOnly? ReleasedAt,
-    string Lang = "en");
+    string Lang = "en",
+    string? Artist = null);
 
 /// <summary>Een product uit de Cardmarket-productlijst (products_singles_{game}.json).</summary>
 public sealed record CardmarketProduct(int IdProduct, string Name, int IdExpansion);

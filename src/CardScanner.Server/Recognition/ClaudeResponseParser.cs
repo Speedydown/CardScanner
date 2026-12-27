@@ -45,6 +45,7 @@ public static partial class ClaudeResponseParser
             SetCode = GetString(fields, "setcode", "set"),
             SetName = GetString(fields, "setname"),
             CollectorNumber = GetString(fields, "collectornumber", "number"),
+            Artist = GetString(fields, "artist", "illustrator"),
             Language = ParseLanguage(GetString(fields, "language"), text),
             IsFoil = GetBool(fields, "isfoil", "foil"),
             IsFirstEdition = GetBool(fields, "isfirstedition", "firstedition"),
