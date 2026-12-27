@@ -3,6 +3,7 @@ using CardScanner.Server.CardTrader;
 using CardScanner.Server.Catalog;
 using CardScanner.Server.Configuration;
 using CardScanner.Server.Data;
+using CardScanner.Server.Ebay;
 using CardScanner.Server.Health;
 using CardScanner.Server.Network;
 using CardScanner.Server.Pricing;
@@ -51,6 +52,7 @@ builder.Services.AddSingleton<ICardmarketMailSource, ImapCardmarketMailSource>()
 builder.Services.AddSingleton<CardmarketMailSync>();
 builder.Services.AddHostedService<CardmarketMailWatcher>();
 builder.Services.AddCardTrader(builder.Configuration);
+builder.Services.AddEbay(builder.Configuration);
 
 var app = builder.Build();
 
@@ -74,6 +76,7 @@ app.MapQueueEndpoints();
 app.MapCardmarketMailEndpoints();
 app.MapCardmarketTaskEndpoints();
 app.MapCardTraderEndpoints();
+app.MapEbayEndpoints();
 
 app.Run();
 

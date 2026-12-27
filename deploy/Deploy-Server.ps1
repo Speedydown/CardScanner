@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Publiceert CardScanner.Server en zet hem op 'server' als Windows-service 'CardScanner' op poort 5090 (herhaalbaar).
 
@@ -142,6 +142,28 @@ function Set-CardTraderToken {
     Write-Host 'Opgeslagen; de service is herstart. Controle: Invoke-RestMethod -Method Post http://server:5090/api/cardtrader/sync'
 }
 
+function Set-EbayApp {
+    <#
+    .SYNOPSIS
+        Zet de eBay-app (developer.ebay.com > Application Keys, Production) op server: Client ID, (verborgen) Client
+        Secret en de RuName (User Tokens > Get a Token from eBay via Your Application). Koppel daarna je account via
+        http://server:5090/api/ebay/connect en POST /api/ebay/connect met de code uit de URL.
+    .EXAMPLE
+        . .\deploy\Deploy-Server.ps1; Set-EbayApp -ClientId 'Teake-CardScan-PRD-...' -RuName 'Teake-Teake-CardSc-abcde' -PostalCode '1234AB'
+    #>
+    param(
+        [Parameter(Mandatory)][string]$ClientId,
+        [Parameter(Mandatory)][string]$RuName,
+        [string]$PostalCode,
+        [string]$ComputerName = 'server'
+    )
+    $secure = Read-Host -AsSecureString 'eBay Client Secret (Cert ID)'
+    $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+    $values = @{ 'Ebay:ClientId' = $ClientId; 'Ebay:ClientSecret' = $plain; 'Ebay:RuName' = $RuName }
+    if ($PostalCode) { $values['Ebay:LocationPostalCode'] = $PostalCode }
+    Set-CardScannerSetting -ComputerName $ComputerName -Values $values -Restart
+    Write-Host 'Opgeslagen; de service is herstart. Koppel nu je account: open http://server:5090/api/ebay/connect'
+}
 function Invoke-CardScannerRequest {
     <# Statuscode + body van een GET, ook bij 4xx/5xx (Windows PowerShell 5.1 gooit dan een exceptie). #>
     param([string]$Uri)
