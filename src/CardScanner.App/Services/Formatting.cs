@@ -96,6 +96,7 @@ public static class Formatting
         QueueStatus.Posting => "Wordt geplaatst",
         QueueStatus.Posted => "Geplaatst",
         QueueStatus.Failed => "Mislukt",
+        QueueStatus.Sold => "Verkocht",
         _ => status.ToString(),
     };
 

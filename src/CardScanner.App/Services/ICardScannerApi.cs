@@ -27,6 +27,9 @@ public interface ICardScannerApi
     /// <summary><c>DELETE /api/queue/{id}</c> (alleen bij Queued).</summary>
     Task DeleteQueueItemAsync(int id, CancellationToken ct = default);
 
+    /// <summary>Meldt dat er exemplaren van een item verkocht zijn (<c>POST /api/queue/{id}/sold</c>).</summary>
+    Task<QueueItemDto> RecordSaleAsync(int id, QueueSaleRequest sale, CancellationToken ct = default);
+
     /// <summary><c>GET /health</c>; gooit bij een onbereikbare server.</summary>
     Task<HealthStatus> CheckHealthAsync(CancellationToken ct = default);
 

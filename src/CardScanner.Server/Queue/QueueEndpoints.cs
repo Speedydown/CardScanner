@@ -63,9 +63,32 @@ public static class QueueEndpoints
         group.MapPost("/{id:int}/failed", async (int id, QueueFailedRequest? body, QueueService queue, CancellationToken ct) =>
             ToResult(id, await queue.MarkFailedAsync(id, body?.Reason, ct)));
 
+        // Exemplaren verkocht (Cardmarket of elders): aantal omlaag, of status Sold als alles weg is.
+        group.MapPost("/{id:int}/sold", async (int id, QueueSaleRequest? body, QueueService queue, CancellationToken ct) =>
+        {
+            var request = body ?? new QueueSaleRequest();
+            var errors = QueueService.ValidateSale(request);
+            return errors.Count > 0 ? Results.ValidationProblem(errors) : ToResult(id, await queue.RecordSaleAsync(id, request, ct));
+        });
+
         // Een mislukt item opnieuw laten posten (PUT en DELETE kunnen alleen bij Queued).
         group.MapPost("/{id:int}/requeue", async (int id, QueueService queue, CancellationToken ct) =>
             ToResult(id, await queue.RequeueAsync(id, ct)));
+
+        // De voorraad: alles wat nog niet verkocht is (Queued, Posted, Failed), met het totaal.
+        app.MapGet("/api/inventory", async (string? game, QueueService queue, CancellationToken ct) =>
+        {
+            if (!QueryParsing.TryParseOptionalEnum<Game>(game, out var g))
+            {
+                return QueryParsing.InvalidValue("game", $"game moet een van {QueryParsing.Names<Game>()} zijn.");
+            }
+
+            return Results.Ok(await queue.ListAsync(null, g, ct, inventoryOnly: true));
+        });
+
+        // De verkoopgeschiedenis, nieuwste eerst; ?from=2026-12-01 voor een periode.
+        app.MapGet("/api/sales", async (DateTime? from, QueueService queue, CancellationToken ct) =>
+            Results.Ok(await queue.ListSalesAsync(from?.ToUniversalTime(), ct)));
 
         return app;
     }

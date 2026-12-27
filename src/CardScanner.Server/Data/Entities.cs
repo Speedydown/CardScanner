@@ -42,4 +42,20 @@ public class QueueItem
     public decimal? Avg30Snapshot { get; set; }
     public string? ImageUrl { get; set; }
     public DateTime CreatedAt { get; set; }
+    public DateTime? SoldAt { get; set; }
+    public string? SoldVia { get; set; }
+    public List<Sale> Sales { get; set; } = [];
+}
+
+/// <summary>Een verkoop van een of meer exemplaren van een item (op Cardmarket of elders).</summary>
+public class Sale
+{
+    public int Id { get; set; }
+    public int QueueItemId { get; set; }
+    public QueueItem? QueueItem { get; set; }
+    public int Quantity { get; set; }
+    public decimal? Price { get; set; }
+    public string Channel { get; set; } = "";
+    public string? ExternalRef { get; set; }
+    public DateTime SoldAt { get; set; }
 }

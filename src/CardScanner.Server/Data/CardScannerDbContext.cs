@@ -10,6 +10,7 @@ public class CardScannerDbContext(DbContextOptions<CardScannerDbContext> options
 
     public DbSet<Scan> Scans => Set<Scan>();
     public DbSet<QueueItem> QueueItems => Set<QueueItem>();
+    public DbSet<Sale> Sales => Set<Sale>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -55,6 +56,7 @@ public class CardScannerDbContext(DbContextOptions<CardScannerDbContext> options
             e.Property(x => x.TrendSnapshot).HasPrecision(10, 2);
             e.Property(x => x.LowSnapshot).HasPrecision(10, 2);
             e.Property(x => x.Avg30Snapshot).HasPrecision(10, 2);
+            e.Property(x => x.SoldVia).HasMaxLength(32);
 
             e.HasOne(x => x.Scan).WithMany().HasForeignKey(x => x.ScanId).OnDelete(DeleteBehavior.SetNull);
 
@@ -69,6 +71,19 @@ public class CardScannerDbContext(DbContextOptions<CardScannerDbContext> options
                 x.IsFirstEdition,
                 x.IsReverseHolo,
             }).HasDatabaseName(DuplicateMergeIndexName);
+        });
+
+        modelBuilder.Entity<Sale>(e =>
+        {
+            e.ToTable("Sales");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Price).HasPrecision(10, 2);
+            e.Property(x => x.Channel).HasMaxLength(32).IsRequired();
+            e.Property(x => x.ExternalRef).HasMaxLength(64);
+            e.HasOne(x => x.QueueItem).WithMany(q => q.Sales).HasForeignKey(x => x.QueueItemId).OnDelete(DeleteBehavior.Cascade);
+            // Dezelfde verkoop (bv. een Cardmarket-order) twee keer melden telt één keer.
+            e.HasIndex(x => new { x.QueueItemId, x.Channel, x.ExternalRef }).IsUnique();
+            e.HasIndex(x => x.SoldAt);
         });
     }
 }

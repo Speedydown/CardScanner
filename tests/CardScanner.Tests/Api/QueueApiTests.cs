@@ -211,7 +211,59 @@ public sealed class QueueApiTests : IDisposable
     [Fact]
     public async Task Invalid_status_filter_gives_400()
     {
-        Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync("/api/queue?status=Sold")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync("/api/queue?status=Verkocht")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync("/api/queue?status=1")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Sales_lower_the_stock_and_a_fully_sold_item_leaves_the_inventory()
+    {
+        var item = (await Read<QueueAddResult>(await _client.PostAsJsonAsync("/api/queue", Bolt(quantity: 3), CardScannerJson.Options))).Item;
+        await _client.PostAsync($"/api/queue/{item.Id}/posted", null);
+
+        // 1 van de 3 verkocht op Cardmarket (order 123); dezelfde order nog eens melden telt niet dubbel.
+        var sale = new QueueSaleRequest { Quantity = 1, Price = 1.10m, Channel = QueueSaleRequest.Cardmarket, ExternalRef = "123" };
+        var partial = await Read<QueueItemDto>(await _client.PostAsJsonAsync($"/api/queue/{item.Id}/sold", sale, CardScannerJson.Options));
+        var again = await Read<QueueItemDto>(await _client.PostAsJsonAsync($"/api/queue/{item.Id}/sold", sale, CardScannerJson.Options));
+        Assert.Equal(QueueStatus.Posted, partial.Status);
+        Assert.Equal(2, partial.Quantity);
+        Assert.Equal(2, again.Quantity);
+
+        // Meer verkopen dan er zijn: 409. De rest elders verkocht: Sold.
+        var tooMany = await _client.PostAsJsonAsync($"/api/queue/{item.Id}/sold", new QueueSaleRequest { Quantity = 3 }, CardScannerJson.Options);
+        Assert.Equal(HttpStatusCode.Conflict, tooMany.StatusCode);
+        var sold = await Read<QueueItemDto>(await _client.PostAsJsonAsync($"/api/queue/{item.Id}/sold", new QueueSaleRequest { Quantity = 2 }, CardScannerJson.Options));
+        Assert.Equal(QueueStatus.Sold, sold.Status);
+        Assert.Equal(QueueSaleRequest.Elsewhere, sold.SoldVia);
+        Assert.NotNull(sold.SoldAt);
+
+        // Niet meer in de voorraad, en het totaal van "alles" telt hem niet mee; wel te vinden onder status Sold.
+        var inventory = await _client.GetFromJsonAsync<QueueListResult>("/api/inventory", CardScannerJson.Options);
+        Assert.Empty(inventory!.Items);
+        var all = await _client.GetFromJsonAsync<QueueListResult>("/api/queue", CardScannerJson.Options);
+        Assert.Single(all!.Items);
+        Assert.Equal(0, all.TotalQuantity);
+        var soldList = await _client.GetFromJsonAsync<QueueListResult>("/api/queue?status=Sold", CardScannerJson.Options);
+        Assert.Single(soldList!.Items);
+
+        // De geschiedenis: twee verkopen, nieuwste eerst.
+        var sales = await _client.GetFromJsonAsync<List<SaleDto>>("/api/sales", CardScannerJson.Options);
+        Assert.Equal([(2, "Elders"), (1, "Cardmarket")], sales!.Select(s => (s.Quantity, s.Channel)));
+        Assert.Equal("Lightning Bolt", sales[1].Name);
+
+        // Verkocht: niet meer te posten of opnieuw te verkopen.
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsync($"/api/queue/{item.Id}/posted", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsJsonAsync($"/api/queue/{item.Id}/sold", new QueueSaleRequest(), CardScannerJson.Options)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_sale_with_an_invalid_quantity_is_rejected()
+    {
+        var item = (await Read<QueueAddResult>(await _client.PostAsJsonAsync("/api/queue", Bolt(), CardScannerJson.Options))).Item;
+
+        var response = await _client.PostAsJsonAsync($"/api/queue/{item.Id}/sold", new QueueSaleRequest { Quantity = 0 }, CardScannerJson.Options);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.PostAsJsonAsync("/api/queue/999/sold", new QueueSaleRequest(), CardScannerJson.Options)).StatusCode);
     }
 }

@@ -11,6 +11,7 @@ public sealed partial class QueueViewModel : ObservableObject
 {
     public const string EditAction = "Bewerken";
     public const string DeleteAction = "Verwijderen";
+    public const string SoldAction = "Verkocht (elders)";
 
     private readonly ICardScannerApi _api;
     private readonly IDialogService _dialogs;
@@ -121,13 +122,27 @@ public sealed partial class QueueViewModel : ObservableObject
 
         if (!row.IsEditable)
         {
-            await _dialogs.AlertAsync(row.Name,
-                $"Dit item heeft status {Formatting.StatusLabel(row.Item.Status)}. Alleen items die nog in de wachtrij staan ({Formatting.StatusLabel(QueueStatus.Queued)}) kun je bewerken of verwijderen.");
+            if (row.CanSell && await _dialogs.ChooseAsync($"{row.Name}: {row.StatusText}", [SoldAction]) == SoldAction)
+            {
+                await SellAsync(row);
+                return;
+            }
+
+            if (!row.CanSell)
+            {
+                await _dialogs.AlertAsync(row.Name,
+                    $"Dit item heeft status {Formatting.StatusLabel(row.Item.Status)}. Alleen items die nog in de wachtrij staan ({Formatting.StatusLabel(QueueStatus.Queued)}) kun je bewerken of verwijderen.");
+            }
+
             return;
         }
 
-        var action = await _dialogs.ChooseAsync(row.Name, [EditAction, DeleteAction]);
-        if (action == EditAction)
+        var action = await _dialogs.ChooseAsync(row.Name, [EditAction, SoldAction, DeleteAction]);
+        if (action == SoldAction)
+        {
+            await SellAsync(row);
+        }
+        else if (action == EditAction)
         {
             if (_editor.HasUnsavedScan
                 && !await _dialogs.ConfirmAsync("Herkende kaart",
@@ -144,6 +159,48 @@ public sealed partial class QueueViewModel : ObservableObject
         {
             await DeleteAsync(row);
         }
+    }
+
+    /// <summary>
+    /// Elders verkocht (niet via Cardmarket): het aantal gaat omlaag, of het item wordt Verkocht en telt niet meer mee
+    /// in de voorraad. Staat het al op Cardmarket, dan moet het daar nog weg.
+    /// </summary>
+    private async Task SellAsync(QueueRow row)
+    {
+        var item = row.Item;
+        var quantity = 1;
+        if (item.Quantity > 1)
+        {
+            var answer = await _dialogs.PromptNumberAsync(SoldAction, $"Hoeveel van de {item.Quantity} zijn verkocht?", item.Quantity.ToString(), "Verkocht");
+            if (answer is null)
+            {
+                return;
+            }
+
+            if (!int.TryParse(answer.Trim(), out quantity) || quantity < 1 || quantity > item.Quantity)
+            {
+                await _dialogs.AlertAsync(SoldAction, $"Vul een aantal van 1 tot en met {item.Quantity} in.");
+                return;
+            }
+        }
+        else if (!await _dialogs.ConfirmAsync(SoldAction, $"{item.Name} is elders verkocht en gaat uit de voorraad?", "Verkocht"))
+        {
+            return;
+        }
+
+        try
+        {
+            await _api.RecordSaleAsync(item.Id, new QueueSaleRequest { Quantity = quantity, Channel = QueueSaleRequest.Elsewhere });
+            await _dialogs.ToastAsync(item.Status == QueueStatus.Posted
+                ? "Verkocht. Haal hem ook van Cardmarket."
+                : "Verkocht en uit de voorraad");
+        }
+        catch (ApiException ex)
+        {
+            await _dialogs.AlertAsync("Verkoop melden mislukt", ex.Message);
+        }
+
+        await RefreshAsync();
     }
 
     private async Task DeleteAsync(QueueRow row)

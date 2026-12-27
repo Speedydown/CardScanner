@@ -74,11 +74,19 @@ public sealed class QueueRow(QueueItemDto item, string? photoUrl)
     }
 
     public string QuantityAndPrice => $"{Item.Quantity}× {Formatting.Money(Item.Price)}";
-    public string StatusText => Item.Error is { Length: > 0 } error && Item.Status == QueueStatus.Failed
-        ? $"{Formatting.StatusLabel(Item.Status)}: {error}"
-        : Formatting.StatusLabel(Item.Status);
+    public string StatusText => Item.Status switch
+    {
+        QueueStatus.Failed when Item.Error is { Length: > 0 } error => $"{Formatting.StatusLabel(Item.Status)}: {error}",
+        QueueStatus.Sold => $"{Formatting.StatusLabel(Item.Status)}"
+            + (Item.SoldVia is { Length: > 0 } via ? $" via {via}" : "")
+            + (Item.SoldAt is { } at ? $" op {at.ToLocalTime():d-M-yyyy}" : ""),
+        _ => Formatting.StatusLabel(Item.Status),
+    };
 
     public bool IsEditable => Item.Status == QueueStatus.Queued;
+
+    /// <summary>Nog in de voorraad: kan als verkocht gemeld worden.</summary>
+    public bool CanSell => Item.Status is QueueStatus.Queued or QueueStatus.Posted or QueueStatus.Failed;
 
     /// <summary>Catalogusafbeelding, anders de eigen foto.</summary>
     public string? Thumbnail => string.IsNullOrWhiteSpace(Item.ImageUrl) ? photoUrl : Item.ImageUrl;

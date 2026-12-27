@@ -13,12 +13,23 @@ public sealed class QueueService(CardScannerDbContext db, TimeProvider timeProvi
     // Eén serverproces: dit voorkomt dat twee gelijktijdige POSTs van dezelfde kaart twee items maken i.p.v. één met aantal 2.
     private static readonly SemaphoreSlim AddLock = new(1, 1);
 
-    public async Task<QueueListResult> ListAsync(QueueStatus? status, Game? game, CancellationToken ct)
+    public const int MaxChannelLength = 32;
+    public const int MaxExternalRefLength = 64;
+
+    /// <summary>
+    /// De items, eventueel op status en spel. Zonder status: alles; het totaal telt dan alleen de voorraad (niet Sold).
+    /// Met <paramref name="inventoryOnly"/> alleen de voorraad: alles wat nog niet verkocht is.
+    /// </summary>
+    public async Task<QueueListResult> ListAsync(QueueStatus? status, Game? game, CancellationToken ct, bool inventoryOnly = false)
     {
         var query = db.QueueItems.AsNoTracking();
         if (status is { } s)
         {
             query = query.Where(q => q.Status == s);
+        }
+        else if (inventoryOnly)
+        {
+            query = query.Where(q => q.Status != QueueStatus.Sold);
         }
 
         if (game is { } g)
@@ -27,12 +38,123 @@ public sealed class QueueService(CardScannerDbContext db, TimeProvider timeProvi
         }
 
         var items = await query.OrderBy(q => q.Id).ToListAsync(ct);
+        var counted = status is null ? items.Where(q => q.Status != QueueStatus.Sold).ToList() : items;
         return new QueueListResult
         {
             Items = items.Select(ToDto).ToList(),
-            TotalQuantity = items.Sum(q => q.Quantity),
-            TotalValue = items.Sum(q => q.Quantity * q.Price),
+            TotalQuantity = counted.Sum(q => q.Quantity),
+            TotalValue = counted.Sum(q => q.Quantity * q.Price),
         };
+    }
+
+    /// <summary>
+    /// Er zijn exemplaren verkocht (op Cardmarket of elders). Alles verkocht: status Sold (het aantal blijft staan als
+    /// het laatst verkochte aantal) en het item telt niet meer mee in de voorraad. Een deel verkocht: het aantal gaat
+    /// omlaag. Elke verkoop komt in de tabel Sales. Dezelfde verkoop (zelfde kanaal en ExternalRef) twee keer melden
+    /// verandert niets.
+    /// </summary>
+    public async Task<QueueOutcome> RecordSaleAsync(int id, QueueSaleRequest request, CancellationToken ct)
+    {
+        var item = await db.QueueItems.FirstOrDefaultAsync(q => q.Id == id, ct);
+        if (item is null)
+        {
+            return QueueOutcome.NotFound();
+        }
+
+        var channel = string.IsNullOrWhiteSpace(request.Channel) ? QueueSaleRequest.Elsewhere : request.Channel.Trim();
+        var externalRef = string.IsNullOrWhiteSpace(request.ExternalRef) ? null : request.ExternalRef.Trim();
+        if (externalRef is not null
+            && await db.Sales.AnyAsync(s => s.QueueItemId == id && s.Channel == channel && s.ExternalRef == externalRef, ct))
+        {
+            return QueueOutcome.Ok(item); // al gemeld
+        }
+
+        if (item.Status == QueueStatus.Sold)
+        {
+            return QueueOutcome.Conflict(item, $"Item {id} is al verkocht.");
+        }
+
+        if (request.Quantity > item.Quantity)
+        {
+            return QueueOutcome.Conflict(item, $"Item {id} heeft nog {item.Quantity} exemplaar/exemplaren; er kunnen er geen {request.Quantity} verkocht zijn.");
+        }
+
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        db.Sales.Add(new Sale
+        {
+            QueueItemId = id,
+            Quantity = request.Quantity,
+            Price = request.Price,
+            Channel = channel,
+            ExternalRef = externalRef,
+            SoldAt = now,
+        });
+
+        if (request.Quantity == item.Quantity)
+        {
+            item.Status = QueueStatus.Sold;
+            item.SoldAt = now;
+            item.SoldVia = channel;
+            item.Error = null;
+        }
+        else
+        {
+            item.Quantity -= request.Quantity;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return QueueOutcome.Ok(item);
+    }
+
+    /// <summary>De verkopen, nieuwste eerst; optioneel vanaf een datum.</summary>
+    public async Task<List<SaleDto>> ListSalesAsync(DateTime? from, CancellationToken ct)
+    {
+        var query = db.Sales.AsNoTracking().Include(s => s.QueueItem).AsQueryable();
+        if (from is { } f)
+        {
+            query = query.Where(s => s.SoldAt >= f);
+        }
+
+        var sales = await query.OrderByDescending(s => s.SoldAt).ThenByDescending(s => s.Id).ToListAsync(ct);
+        return sales.Select(s => new SaleDto
+        {
+            Id = s.Id,
+            QueueItemId = s.QueueItemId,
+            Name = s.QueueItem?.Name ?? "",
+            Game = s.QueueItem?.Game ?? Game.Magic,
+            Quantity = s.Quantity,
+            Price = s.Price,
+            Channel = s.Channel,
+            ExternalRef = s.ExternalRef,
+            SoldAt = s.SoldAt,
+        }).ToList();
+    }
+
+    /// <summary>Controleert een verkoopmelding; geeft per veld de fouten (leeg = geldig).</summary>
+    public static Dictionary<string, string[]> ValidateSale(QueueSaleRequest request)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (request.Quantity is < 1 or > 1000)
+        {
+            errors["quantity"] = ["quantity moet tussen 1 en 1000 liggen."];
+        }
+
+        if (request.Price is < 0 or > 99_999_999.99m)
+        {
+            errors["price"] = ["price moet 0 of hoger zijn."];
+        }
+
+        if (request.Channel is { Length: > MaxChannelLength })
+        {
+            errors["channel"] = [$"channel mag maximaal {MaxChannelLength} tekens zijn."];
+        }
+
+        if (request.ExternalRef is { Length: > MaxExternalRefLength })
+        {
+            errors["externalRef"] = [$"externalRef mag maximaal {MaxExternalRefLength} tekens zijn."];
+        }
+
+        return errors;
     }
 
     public async Task<QueueItemDto?> GetAsync(int id, CancellationToken ct) =>
@@ -128,6 +250,11 @@ public sealed class QueueService(CardScannerDbContext db, TimeProvider timeProvi
             return QueueOutcome.NotFound();
         }
 
+        if (item.Status == QueueStatus.Sold)
+        {
+            return QueueOutcome.Conflict(item, $"Item {id} is al verkocht.");
+        }
+
         if (item.Status != QueueStatus.Posted)
         {
             item.Status = QueueStatus.Posted;
@@ -148,9 +275,9 @@ public sealed class QueueService(CardScannerDbContext db, TimeProvider timeProvi
             return QueueOutcome.NotFound();
         }
 
-        if (item.Status == QueueStatus.Posted)
+        if (item.Status is QueueStatus.Posted or QueueStatus.Sold)
         {
-            return QueueOutcome.Conflict(item, $"Item {id} staat al op Cardmarket (Posted).");
+            return QueueOutcome.Conflict(item, $"Item {id} heeft status {item.Status}; dat kan niet meer mislukken.");
         }
 
         item.Status = QueueStatus.Failed;
@@ -168,7 +295,7 @@ public sealed class QueueService(CardScannerDbContext db, TimeProvider timeProvi
             return QueueOutcome.NotFound();
         }
 
-        if (item.Status is QueueStatus.Queued or QueueStatus.Posted)
+        if (item.Status is QueueStatus.Queued or QueueStatus.Posted or QueueStatus.Sold)
         {
             return QueueOutcome.Conflict(item, $"Item {id} heeft status {item.Status}; alleen Failed- of Posting-items kun je opnieuw in de wachtrij zetten.");
         }
@@ -319,6 +446,8 @@ public sealed class QueueService(CardScannerDbContext db, TimeProvider timeProvi
         PostedAt = q.PostedAt,
         Error = q.Error,
         CreatedAt = q.CreatedAt,
+        SoldAt = q.SoldAt,
+        SoldVia = q.SoldVia,
     };
 }
 

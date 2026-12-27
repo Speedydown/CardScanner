@@ -1020,7 +1020,7 @@ public sealed class AppViewModelTests : IDisposable
     {
         var queue = _app.CreateQueue();
 
-        Assert.Equal(["Alle", "In wachtrij", "Wordt geplaatst", "Geplaatst", "Mislukt"], queue.Filters.Select(f => f.Label));
+        Assert.Equal(["Alle", "In wachtrij", "Wordt geplaatst", "Geplaatst", "Mislukt", "Verkocht"], queue.Filters.Select(f => f.Label));
         Assert.Null(queue.Filters[0].Value);
         Assert.Equal(Enum.GetValues<QueueStatus>().Cast<QueueStatus?>(), queue.Filters.Skip(1).Select(f => f.Value));
         Assert.All(queue.Filters.Skip(1), f => Assert.Equal(Formatting.StatusLabel(f.Value!.Value), f.Label));
@@ -1093,8 +1093,59 @@ public sealed class AppViewModelTests : IDisposable
         await queue.RefreshCommand.ExecuteAsync(null);
         await queue.OpenItemCommand.ExecuteAsync(queue.Items[0]);
 
+        // Geplaatst: niet bewerken of verwijderen, alleen als verkocht melden (hier geannuleerd).
+        var choice = _app.Dialogs.Choices.Last();
+        Assert.Equal("Lightning Bolt: Geplaatst", choice.Title);
+        Assert.Equal([QueueViewModel.SoldAction], choice.Options);
+        Assert.Equal(QueueStatus.Posted, (await _app.Api.GetQueueAsync(null)).Items[0].Status);
+    }
+
+    [Fact]
+    public async Task Selling_elsewhere_takes_the_card_out_of_the_inventory()
+    {
+        await ScanBoltAsync();
+        await _app.Editor.SaveCommand.ExecuteAsync(null);
+        var queue = _app.CreateQueue();
+        await queue.RefreshCommand.ExecuteAsync(null);
+
+        _app.Dialogs.ChooseAnswers.Enqueue(QueueViewModel.SoldAction);
+        await queue.OpenItemCommand.ExecuteAsync(queue.Items[0]);
+
+        Assert.Equal("Lightning Bolt is elders verkocht en gaat uit de voorraad?", _app.Dialogs.Confirms.Last());
+        Assert.Equal("Verkocht en uit de voorraad", _app.Dialogs.Toasts.Last());
+        var row = Assert.Single(queue.Items);
+        Assert.Equal(QueueStatus.Sold, row.Item.Status);
+        Assert.StartsWith("Verkocht via Elders op ", row.StatusText);
+        Assert.False(row.CanSell);
+        Assert.StartsWith("0 kaarten", queue.TotalText);
+
+        // Verkocht: tikken geeft alleen een melding.
+        await queue.OpenItemCommand.ExecuteAsync(row);
         Assert.Contains("Alleen items die nog in de wachtrij staan", _app.Dialogs.Alerts.Last().Message);
-        Assert.DoesNotContain(_app.Dialogs.Choices, c => c.Title == "Lightning Bolt");
+    }
+
+    [Fact]
+    public async Task Selling_part_of_a_stack_asks_how_many()
+    {
+        await ScanBoltAsync();
+        _app.Editor.QuantityText = "3";
+        await _app.Editor.SaveCommand.ExecuteAsync(null);
+        var queue = _app.CreateQueue();
+        await queue.RefreshCommand.ExecuteAsync(null);
+
+        _app.Dialogs.ChooseAnswers.Enqueue(QueueViewModel.SoldAction);
+        _app.Dialogs.PromptAnswers.Enqueue("5");
+        await queue.OpenItemCommand.ExecuteAsync(queue.Items[0]);
+        Assert.Equal("Vul een aantal van 1 tot en met 3 in.", _app.Dialogs.Alerts.Last().Message);
+
+        _app.Dialogs.ChooseAnswers.Enqueue(QueueViewModel.SoldAction);
+        _app.Dialogs.PromptAnswers.Enqueue("2");
+        await queue.OpenItemCommand.ExecuteAsync(queue.Items[0]);
+
+        var row = Assert.Single(queue.Items);
+        Assert.Equal(QueueStatus.Queued, row.Item.Status);
+        Assert.Equal(1, row.Item.Quantity);
+        Assert.Equal("Hoeveel van de 3 zijn verkocht?", _app.Dialogs.Prompts.Last().Message);
     }
 
     [Fact]

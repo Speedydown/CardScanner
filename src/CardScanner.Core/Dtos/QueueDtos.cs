@@ -35,6 +35,12 @@ public sealed class QueueItemDto : QueueItemRequest
     public DateTime? PostedAt { get; set; }
     public string? Error { get; set; }
     public DateTime CreatedAt { get; set; }
+
+    /// <summary>Wanneer het laatste exemplaar verkocht is (status Sold).</summary>
+    public DateTime? SoldAt { get; set; }
+
+    /// <summary>Waar het laatste exemplaar verkocht is, bv. "Cardmarket" of "Elders".</summary>
+    public string? SoldVia { get; set; }
 }
 
 /// <summary>Antwoord van <c>GET /api/queue</c>: de items met het totaal (som van de aantallen) en de totale waarde (som van aantal × prijs).</summary>
@@ -57,6 +63,41 @@ public sealed class QueueAddResult
 {
     public QueueItemDto Item { get; set; } = new();
     public bool Merged { get; set; }
+}
+
+/// <summary>
+/// Body van <c>POST /api/queue/{id}/sold</c>: er zijn exemplaren verkocht. Zijn alle exemplaren verkocht, dan krijgt het
+/// item status Sold en telt het niet meer mee in de voorraad; anders gaat het aantal omlaag.
+/// </summary>
+public sealed class QueueSaleRequest
+{
+    public const string Cardmarket = "Cardmarket";
+    public const string Elsewhere = "Elders";
+
+    public int Quantity { get; set; } = 1;
+
+    /// <summary>Verkoopprijs per stuk; null = onbekend.</summary>
+    public decimal? Price { get; set; }
+
+    /// <summary>Waar verkocht: "Cardmarket", "Elders", of een eigen naam (max. 32 tekens).</summary>
+    public string Channel { get; set; } = Elsewhere;
+
+    /// <summary>Kenmerk van de verkoop (bv. het Cardmarket-ordernummer); dezelfde verkoop twee keer melden telt één keer.</summary>
+    public string? ExternalRef { get; set; }
+}
+
+/// <summary>Een verkoop uit de geschiedenis (<c>GET /api/sales</c>).</summary>
+public sealed class SaleDto
+{
+    public int Id { get; set; }
+    public int QueueItemId { get; set; }
+    public string Name { get; set; } = "";
+    public Game Game { get; set; }
+    public int Quantity { get; set; }
+    public decimal? Price { get; set; }
+    public string Channel { get; set; } = "";
+    public string? ExternalRef { get; set; }
+    public DateTime SoldAt { get; set; }
 }
 
 /// <summary>Body van <c>POST /api/queue/{id}/failed</c>.</summary>

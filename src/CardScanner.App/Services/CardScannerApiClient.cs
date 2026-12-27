@@ -67,6 +67,9 @@ public sealed class CardScannerApiClient(HttpClient http, IAppSettings settings)
     public Task<QueueItemDto> UpdateQueueItemAsync(int id, QueueItemRequest request, CancellationToken ct = default) =>
         SendAsync<QueueItemDto>(HttpMethod.Put, $"api/queue/{id}", JsonContent.Create(request, options: Json), ct, action: "Opslaan mislukt");
 
+    public Task<QueueItemDto> RecordSaleAsync(int id, QueueSaleRequest sale, CancellationToken ct = default) =>
+        SendAsync<QueueItemDto>(HttpMethod.Post, $"api/queue/{id}/sold", JsonContent.Create(sale, options: Json), ct, action: "Verkoop melden mislukt");
+
     public async Task DeleteQueueItemAsync(int id, CancellationToken ct = default)
     {
         using var response = await SendRawAsync(HttpMethod.Delete, $"api/queue/{id}", null, ct);

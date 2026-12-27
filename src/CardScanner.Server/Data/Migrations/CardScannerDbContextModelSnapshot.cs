@@ -110,6 +110,13 @@ namespace CardScanner.Server.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("varchar(200)");
 
+                    b.Property<DateTime?>("SoldAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("SoldVia")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -127,6 +134,46 @@ namespace CardScanner.Server.Data.Migrations
                         .HasDatabaseName("IX_QueueItems_DuplicateMerge");
 
                     b.ToTable("QueueItems", (string)null);
+                });
+
+            modelBuilder.Entity("CardScanner.Server.Data.Sale", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("ExternalRef")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<decimal?>("Price")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("QueueItemId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("SoldAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SoldAt");
+
+                    b.HasIndex("QueueItemId", "Channel", "ExternalRef")
+                        .IsUnique();
+
+                    b.ToTable("Sales", (string)null);
                 });
 
             modelBuilder.Entity("CardScanner.Server.Data.Scan", b =>
@@ -172,6 +219,22 @@ namespace CardScanner.Server.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Scan");
+                });
+
+            modelBuilder.Entity("CardScanner.Server.Data.Sale", b =>
+                {
+                    b.HasOne("CardScanner.Server.Data.QueueItem", "QueueItem")
+                        .WithMany("Sales")
+                        .HasForeignKey("QueueItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("QueueItem");
+                });
+
+            modelBuilder.Entity("CardScanner.Server.Data.QueueItem", b =>
+                {
+                    b.Navigation("Sales");
                 });
 #pragma warning restore 612, 618
         }

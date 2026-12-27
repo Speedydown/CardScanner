@@ -56,6 +56,9 @@ public enum QueueStatus
     Posting,
     Posted,
     Failed,
+
+    /// <summary>Verkocht (op Cardmarket of elders): niet meer in de voorraad.</summary>
+    Sold,
 }
 
 /// <summary>

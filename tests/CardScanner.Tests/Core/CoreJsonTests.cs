@@ -115,7 +115,7 @@ public class CoreJsonTests
     {
         Assert.Equal(["Magic", "Pokemon"], Enum.GetNames<Game>());
         Assert.Equal(["MT", "NM", "EX", "GD", "LP", "PL", "PO"], Enum.GetNames<Condition>());
-        Assert.Equal(["Queued", "Posting", "Posted", "Failed"], Enum.GetNames<QueueStatus>());
+        Assert.Equal(["Queued", "Posting", "Posted", "Failed", "Sold"], Enum.GetNames<QueueStatus>());
         Assert.Equal(12, Enum.GetValues<Language>().Length);
         Assert.Equal(1, (int)Language.English);
         Assert.Equal(12, (int)Language.Dutch);
