@@ -166,6 +166,13 @@ Het skelet staat er (Node 22+, ESM, geen dependencies; werkwijze in `tools/cardm
 - De pagina `/orders` toont de bestellingen per status en print adreslabels op A4-stickervellen met twee verzendlabels: per helft 6 vakken (2 x 3, 105 x 49,5 mm), dus 12 per vel. 'Begin bij vak' slaat gebruikte vakken over. Na het printen worden de labels als geprint gemarkeerd; 'Verstuurd' zet de bestelling op Shipped.
 - API: `GET /api/orders?status=`, `POST /api/orders/printed` en `/shipped` met `{ "shipments": [...] }`. Optioneel afzenderregel: `Shipping:ReturnAddress` (alleen in appsettings.Production.json, persoonsgegevens niet in git).
 
+## CardTrader (API)
+
+- Token: `CardTrader:Token` (alleen in appsettings.Production.json; zetten met `. .\deploy\Deploy-Server.ps1; Set-CardTraderToken`). API: `https://api.cardtrader.com/api/v2`, Bearer-token, max. 200 verzoeken per 10 s.
+- `POST /api/cardtrader/post` met `{ "dryRun": true, "game": "Pokemon", "itemIds": [], "excludeIds": [], "maxId": 0, "maxIdPerGame": { "Magic": 227 } }`: biedt voorraad aan die nog niet op CardTrader staat. De blueprint wordt gevonden via `card_market_ids` (= ons idProduct) in de uitbreidingen met dezelfde code of naam. Properties komen uit de `editable_properties` van de blueprint: conditie MT=Mint, NM=Near Mint, EX=Slightly Played, GD=Moderately Played, LP=Played, PL=Heavily Played, PO=Poor (ontbreekt die, dan de eerstvolgende slechtere); taal, foil, reverse holo en 1st Edition alleen als de blueprint ze kent, anders wordt het item overgeslagen. `error_mode: strict`, `user_data_field: cardscanner:<id>`. Tabel Listings bewaart product-id en aantal.
+- Voorraad verandert (verkocht elders, Cardmarket-mail, geannuleerd, gewijzigd, samengevoegd, verwijderd): het CardTrader-product krijgt meteen het nieuwe aantal/de nieuwe prijs, of wordt verwijderd. Mislukt dat, dan `NeedsSync` en later opnieuw.
+- Elke 10 minuten `GET /orders?order_as=seller`: orderregels (hub_pending/paid/sent/arrived/done) boeken af via het product-id (ExternalRef `ordercode/orderitem-id`, kanaal CardTrader); canceled draait terug (zonder het aantal op CardTrader terug te zetten). `POST /api/cardtrader/sync` doet het meteen; `GET /api/cardtrader` en `/api/cardtrader/listings` tonen de stand.
+
 ## Niet-doelen
 
 - Geen eigen login of multi-user.

@@ -12,6 +12,7 @@ public class CardScannerDbContext(DbContextOptions<CardScannerDbContext> options
     public DbSet<QueueItem> QueueItems => Set<QueueItem>();
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<CardmarketOrder> CardmarketOrders => Set<CardmarketOrder>();
+    public DbSet<Listing> Listings => Set<Listing>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -98,6 +99,19 @@ public class CardScannerDbContext(DbContextOptions<CardScannerDbContext> options
             e.Property(x => x.Total).HasPrecision(10, 2);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
             e.HasIndex(x => x.Status);
+        });
+
+        modelBuilder.Entity<Listing>(e =>
+        {
+            e.ToTable("Listings");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Channel).HasMaxLength(32).IsRequired();
+            e.Property(x => x.ExternalId).HasMaxLength(64).IsRequired();
+            e.Property(x => x.Price).HasPrecision(10, 2);
+            e.Property(x => x.Error).HasMaxLength(1000);
+            e.HasOne(x => x.QueueItem).WithMany().HasForeignKey(x => x.QueueItemId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.QueueItemId, x.Channel }).IsUnique();
+            e.HasIndex(x => new { x.Channel, x.ExternalId });
         });
     }
 }

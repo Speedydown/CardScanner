@@ -128,6 +128,20 @@ function Set-CardmarketMailPassword {
     Write-Host 'Opgeslagen; de service is herstart. Controle: Invoke-RestMethod -Method Post http://server:5090/api/sales/mail/sync'
 }
 
+function Set-CardTraderToken {
+    <#
+    .SYNOPSIS
+        Vraagt (verborgen) het API-token van CardTrader (cardtrader.com > Settings > API) en zet het op server.
+    .EXAMPLE
+        . .\deploy\Deploy-Server.ps1; Set-CardTraderToken
+    #>
+    param([string]$ComputerName = 'server')
+    $secure = Read-Host -AsSecureString 'CardTrader API-token'
+    $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+    Set-CardScannerSetting -ComputerName $ComputerName -Values @{ 'CardTrader:Token' = $plain } -Restart
+    Write-Host 'Opgeslagen; de service is herstart. Controle: Invoke-RestMethod -Method Post http://server:5090/api/cardtrader/sync'
+}
+
 function Invoke-CardScannerRequest {
     <# Statuscode + body van een GET, ook bij 4xx/5xx (Windows PowerShell 5.1 gooit dan een exceptie). #>
     param([string]$Uri)

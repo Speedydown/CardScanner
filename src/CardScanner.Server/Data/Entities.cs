@@ -86,3 +86,22 @@ public enum CardmarketOrderStatus
     Arrived,
     Cancelled,
 }
+/// <summary>
+/// Een item dat te koop staat op een ander platform (nu: CardTrader). ExternalId is het product-id daar; Quantity is
+/// het aantal dat we daar volgens ons te koop hebben. NeedsSync: de laatste aanpassing op het platform is mislukt en
+/// wordt later opnieuw geprobeerd.
+/// </summary>
+public class Listing
+{
+    public int Id { get; set; }
+    public int QueueItemId { get; set; }
+    public QueueItem? QueueItem { get; set; }
+    public string Channel { get; set; } = "";
+    public string ExternalId { get; set; } = "";
+    public int Quantity { get; set; }
+    public decimal Price { get; set; }
+    public bool NeedsSync { get; set; }
+    public string? Error { get; set; }
+    public DateTime ListedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}

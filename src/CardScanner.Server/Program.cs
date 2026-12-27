@@ -1,4 +1,5 @@
 using CardScanner.Core;
+using CardScanner.Server.CardTrader;
 using CardScanner.Server.Catalog;
 using CardScanner.Server.Configuration;
 using CardScanner.Server.Data;
@@ -46,6 +47,7 @@ builder.Services.AddScoped<CardmarketOrderService>();
 builder.Services.AddSingleton<ICardmarketMailSource, ImapCardmarketMailSource>();
 builder.Services.AddSingleton<CardmarketMailSync>();
 builder.Services.AddHostedService<CardmarketMailWatcher>();
+builder.Services.AddCardTrader(builder.Configuration);
 
 var app = builder.Build();
 
@@ -67,6 +69,7 @@ app.MapPriceEndpoints();
 app.MapScanEndpoints();
 app.MapQueueEndpoints();
 app.MapCardmarketMailEndpoints();
+app.MapCardTraderEndpoints();
 
 app.Run();
 

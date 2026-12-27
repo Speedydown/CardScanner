@@ -74,6 +74,57 @@ namespace CardScanner.Server.Data.Migrations
                     b.ToTable("CardmarketOrders", (string)null);
                 });
 
+            modelBuilder.Entity("CardScanner.Server.Data.Listing", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime>("ListedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("NeedsSync")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("QueueItemId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Channel", "ExternalId");
+
+                    b.HasIndex("QueueItemId", "Channel")
+                        .IsUnique();
+
+                    b.ToTable("Listings", (string)null);
+                });
+
             modelBuilder.Entity("CardScanner.Server.Data.QueueItem", b =>
                 {
                     b.Property<int>("Id")
@@ -261,6 +312,17 @@ namespace CardScanner.Server.Data.Migrations
                     b.HasIndex("CreatedAt");
 
                     b.ToTable("Scans", (string)null);
+                });
+
+            modelBuilder.Entity("CardScanner.Server.Data.Listing", b =>
+                {
+                    b.HasOne("CardScanner.Server.Data.QueueItem", "QueueItem")
+                        .WithMany()
+                        .HasForeignKey("QueueItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("QueueItem");
                 });
 
             modelBuilder.Entity("CardScanner.Server.Data.QueueItem", b =>
