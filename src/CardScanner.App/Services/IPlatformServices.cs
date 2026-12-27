@@ -39,6 +39,12 @@ public interface IPhotoService
 {
     bool IsCameraAvailable { get; }
 
+    /// <summary>
+    /// Mag je kiezen tussen camera en galerij? Alleen in een Debug-build (om op de emulator te testen). In Release gaat
+    /// het meteen naar de camera, en alleen zonder camera naar de galerij.
+    /// </summary>
+    bool IsGalleryChoiceAllowed { get; }
+
     /// <summary>Null als de gebruiker annuleert.</summary>
     Task<PhotoFile?> CaptureAsync();
 

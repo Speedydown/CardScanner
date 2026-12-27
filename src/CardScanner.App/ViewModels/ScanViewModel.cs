@@ -357,9 +357,14 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
     private async Task<PhotoFile?> GetPhotoAsync(string title) =>
         await ChooseSourceAsync(title) is { } source ? await FetchPhotoAsync(source) : null;
 
-    /// <summary>Camera of galerij; zonder camera meteen de galerij. Null bij annuleren.</summary>
+    /// <summary>
+    /// Zonder camera meteen de galerij. Anders in Debug de keuze camera/galerij en in Release meteen de camera.
+    /// Null bij annuleren.
+    /// </summary>
     private async Task<string?> ChooseSourceAsync(string title) =>
-        _photos.IsCameraAvailable ? await _dialogs.ChooseAsync(title, [Camera, Gallery]) : Gallery;
+        !_photos.IsCameraAvailable ? Gallery
+        : _photos.IsGalleryChoiceAllowed ? await _dialogs.ChooseAsync(title, [Camera, Gallery])
+        : Camera;
 
     private async Task<PhotoFile?> FetchPhotoAsync(string source)
     {

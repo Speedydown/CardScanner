@@ -70,6 +70,7 @@ public sealed class FakePhotos : IPhotoService
     public static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0xFF, 0xD9];
 
     public bool IsCameraAvailable { get; set; } = true;
+    public bool IsGalleryChoiceAllowed { get; set; } = true;
     public List<string> Calls { get; } = [];
     public Exception? Throw { get; set; }
 

@@ -71,6 +71,20 @@ public sealed class AppViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Release_build_goes_straight_to_the_camera_without_asking()
+    {
+        var scan = _app.CreateScan();
+        _app.Photos.IsGalleryChoiceAllowed = false;
+        _app.Photos.PhotosLeft = 1;
+
+        await scan.PickFrontCommand.ExecuteAsync(null);
+        await scan.QuickScanCommand.ExecuteAsync(null);
+
+        Assert.Equal(["camera", "camera"], _app.Photos.Calls);
+        Assert.Empty(_app.Dialogs.Choices);
+    }
+
+    [Fact]
     public async Task Scan_failure_shows_a_dutch_message_and_stays_on_the_scan_tab()
     {
         await _app.Factory.LoadCatalogAsync();

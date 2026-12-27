@@ -13,6 +13,12 @@ public sealed class AndroidPhotoService : IPhotoService
 {
     public bool IsCameraAvailable => MediaPicker.Default.IsCaptureSupported;
 
+#if DEBUG
+    public bool IsGalleryChoiceAllowed => true;
+#else
+    public bool IsGalleryChoiceAllowed => false;
+#endif
+
     public async Task<PhotoFile?> CaptureAsync()
     {
         if (await Permissions.RequestAsync<Permissions.Camera>() != PermissionStatus.Granted)
