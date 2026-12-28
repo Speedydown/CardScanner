@@ -29,6 +29,16 @@ public static class CardTraderMapper
             Condition.PL => 5,
             _ => 6,
         };
+
+        // Pokemon kent op CardTrader geen "Heavily Played": daar is "Played" de laagste staat vóór "Poor" en dekt die
+        // ook zwaar bespeelde kaarten. Een Cardmarket-PL zou anders als Poor (beschadigd) te koop staan.
+        if (condition == Condition.PL
+            && !possible.Contains("Heavily Played", StringComparer.OrdinalIgnoreCase)
+            && possible.FirstOrDefault(p => string.Equals(p, "Played", StringComparison.OrdinalIgnoreCase)) is { } played)
+        {
+            return played;
+        }
+
         for (var i = start; i < Conditions.Length; i++)
         {
             var match = possible.FirstOrDefault(p => string.Equals(p, Conditions[i], StringComparison.OrdinalIgnoreCase));

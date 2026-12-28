@@ -57,7 +57,9 @@ public sealed class CardTraderTests : IAsyncLifetime
         // Zoals in het voorbeeld van CardTrader: geen Mint en geen Heavily Played.
         string[] possible = ["Near Mint", "Slightly Played", "Moderately Played", "Played", "Poor"];
         Assert.Equal("Near Mint", CardTraderMapper.MapCondition(Condition.MT, possible));
-        Assert.Equal("Poor", CardTraderMapper.MapCondition(Condition.PL, possible));
+        // Cardmarket-PL zonder "Heavily Played" (Pokemon): "Played", niet "Poor".
+        Assert.Equal("Played", CardTraderMapper.MapCondition(Condition.PL, possible));
+        Assert.Equal("Poor", CardTraderMapper.MapCondition(Condition.PO, possible));
     }
 
     [Fact]
