@@ -65,6 +65,9 @@ public sealed class RecognitionResult
     /// <summary>Magic: de kleur van de rand ("black", "white", "borderless", ...); scheidt herdrukken met dezelfde afbeelding.</summary>
     public string? BorderColor { get; set; }
 
+    /// <summary>Magic: het laatste jaar uit de copyrightregel ("1993-2003" → 2003); dateert de printing (oude basic lands).</summary>
+    public int? CopyrightYear { get; set; }
+
     /// <summary>Zekerheid over de identificatie (naam, set, nummer), tussen 0 en 1.</summary>
     public double Confidence { get; set; }
 

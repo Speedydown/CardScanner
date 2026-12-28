@@ -13,14 +13,16 @@ public sealed record CardQuery(
     IReadOnlyList<RecognitionAlternative>? Alternatives = null,
     bool? HoloArtwork = null,
     string? Artist = null,
-    string? BorderColor = null)
+    string? BorderColor = null,
+    int? CopyrightYear = null)
 {
     /// <summary>Pokemon: heeft de kaart een holo-afbeelding (holo, geen reverse holo)? Onderscheidt holo- en niet-holoproducten.</summary>
     public static CardQuery From(RecognitionResult r) => new(
         r.Game, r.Name, r.SetCode, r.SetName, r.CollectorNumber, r.Alternatives,
         r.Game == Game.Pokemon ? r.IsFoil && !r.IsReverseHolo : null,
         r.Artist,
-        r.BorderColor);
+        r.BorderColor,
+        r.CopyrightYear);
 }
 
 /// <summary>Compacte Scryfall-printing (alleen wat matching en de app nodig hebben).</summary>

@@ -268,4 +268,13 @@ public sealed class ClaudeResponseParserTests
         Assert.Contains("NM is the upper limit", prompt);
         Assert.Contains("no photo of the back", RecognitionPrompt.BuildCliPrompt("front.jpg", null));
     }
+
+    [Theory]
+    [InlineData("2003", 2003)]
+    [InlineData("1993-2003", 2003)]
+    [InlineData("™ & © 1993-2002 Wizards", 2002)]
+    [InlineData("onleesbaar", null)]
+    [InlineData(null, null)]
+    public void Copyright_year_is_the_last_year(string? text, int? expected) =>
+        Assert.Equal(expected, ClaudeResponseParser.ParseYear(text));
 }

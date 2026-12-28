@@ -74,6 +74,7 @@ public static partial class ClaudeResponseParser
             CollectorNumber = GetString(fields, "collectornumber", "number"),
             Artist = GetString(fields, "artist", "illustrator"),
             BorderColor = GetString(fields, "bordercolor", "border")?.Trim().ToLowerInvariant(),
+            CopyrightYear = ParseYear(GetString(fields, "copyrightyear", "copyright")),
             Language = ParseLanguage(GetString(fields, "language"), text),
             IsFoil = GetBool(fields, "isfoil", "foil"),
             IsFirstEdition = GetBool(fields, "isfirstedition", "firstedition"),
@@ -204,6 +205,26 @@ public static partial class ClaudeResponseParser
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>Het laatste jaartal (1993..2099) uit "2003" of "1993-2003"; null als er geen in staat.</summary>
+    internal static int? ParseYear(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        int? year = null;
+        foreach (Match m in Regex.Matches(text, @"\b(19|20)\d{2}\b"))
+        {
+            if (int.TryParse(m.Value, out var y) && y is >= 1993 and <= 2099)
+            {
+                year = y;
+            }
+        }
+
+        return year;
     }
 
     private static string? GetString(Dictionary<string, JsonElement> fields, params string[] keys)

@@ -143,7 +143,10 @@ public sealed class MagicIndex
 
             foreach (var set in sets)
             {
-                if (FindBySetAndNumber(set, number) is { } card && (name.Length == 0 || NameMatches(card, name)))
+                // Klopt de tekenaar of het copyrightjaar niet, dan las Claude set of nummer verkeerd (vooral bij basic
+                // lands: een Mirrodin-Swamp met © 2003 is geen Innistrad 257). Dan verder zoeken op naam, tekenaar en jaar.
+                if (FindBySetAndNumber(set, number) is { } card && (name.Length == 0 || NameMatches(card, name))
+                    && !ContradictsPhoto(card, query))
                 {
                     return [ToCandidate(card, confidence)];
                 }
@@ -156,7 +159,7 @@ public sealed class MagicIndex
         }
 
         // Oude kaarten (basic lands) hebben vaak geen nummer: de tekenaar die Claude las, scheidt dan de printings.
-        var printings = ByBorder(ByArtist(FindByName(name), query.Artist), query.BorderColor);
+        var printings = ByYear(ByBorder(ByArtist(FindByName(name), query.Artist), query.BorderColor), query.CopyrightYear);
 
         // 2. Naam + collector number over alle printings: de set klopte niet, het nummer wel.
         var numbers = alternatives.Select(a => a.CollectorNumber).Prepend(query.CollectorNumber)
@@ -265,6 +268,40 @@ public sealed class MagicIndex
 
         var matching = printings.Where(c => ArtistMatches(c.Artist, wanted)).ToList();
         return matching.Count > 0 ? matching : printings;
+    }
+
+    /// <summary>
+    /// Alleen de printings die bij het copyrightjaar passen: uitgebracht in dat jaar of het jaar erna (een set die in
+    /// januari uitkomt draagt vaak het jaar ervoor). Alle printings als er geen past of het jaar onbekend is.
+    /// </summary>
+    internal IReadOnlyList<MagicCard> ByYear(IReadOnlyList<MagicCard> printings, int? copyrightYear)
+    {
+        if (copyrightYear is not int year)
+        {
+            return printings;
+        }
+
+        var matching = printings.Where(c => FitsYear(c, year) != false).ToList();
+        return matching.Count > 0 ? matching : printings;
+    }
+
+    /// <summary>Past de printing bij het copyrightjaar? Null als de uitgiftedatum onbekend is.</summary>
+    private bool? FitsYear(MagicCard card, int copyrightYear)
+    {
+        var released = _setReleased.TryGetValue(card.SetCode, out var setDate) ? setDate : card.ReleasedAt;
+        return released is { } date ? date.Year >= copyrightYear && date.Year <= copyrightYear + 1 : null;
+    }
+
+    /// <summary>Spreekt de foto (tekenaar of copyrightjaar) deze printing tegen?</summary>
+    private bool ContradictsPhoto(MagicCard card, CardQuery query)
+    {
+        if (query.CopyrightYear is int year && FitsYear(card, year) == false)
+        {
+            return true;
+        }
+
+        var wanted = NormalizeArtist(query.Artist);
+        return wanted.Length >= 3 && !string.IsNullOrEmpty(card.Artist) && !ArtistMatches(card.Artist, wanted);
     }
 
     /// <summary>Alleen de printings met de randkleur die Claude zag; alle printings als die er niet bij zit of onbekend is.</summary>

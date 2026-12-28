@@ -275,4 +275,38 @@ public sealed class MagicIndexTests
 
         Assert.Equal(match, MagicIndex.ByArtist([card, card with { Artist = "Nobody Else" }], read).Count == 1);
     }
+
+    private static readonly MagicIndex BasicLands = new(
+    [
+        new MagicCard("Forest", "ody", "Odyssey", "350", 2762, null, new DateOnly(2001, 10, 1), Artist: "Tony Szczudlo"),
+        new MagicCard("Forest", "ons", "Onslaught", "350", 5350, null, new DateOnly(2002, 10, 7), Artist: "David Martin"),
+        new MagicCard("Swamp", "mrd", "Mirrodin", "295", 295, null, new DateOnly(2003, 10, 2), Artist: "Martina Pilcerova"),
+        new MagicCard("Swamp", "mrd", "Mirrodin", "296", 296, null, new DateOnly(2003, 10, 2), Artist: "Mark Tedlin"),
+        new MagicCard("Swamp", "isd", "Innistrad", "257", 250372, null, new DateOnly(2011, 9, 30), Artist: "Adam Paquette"),
+        new MagicCard("Swamp", "dka", "Dark Ascension", "160", 250545, null, new DateOnly(2012, 2, 3), Artist: "Mark Tedlin"),
+    ]);
+
+    [Fact]
+    public void The_copyright_year_separates_sets_with_the_same_number()
+    {
+        // Forest 350/350 met © 1993-2002: Onslaught, niet Odyssey (beide 350 kaarten), ook als Claude "ody" zei.
+        var candidates = BasicLands.Match(new CardQuery(Game.Magic, "Forest", "ody", null, "350/350", CopyrightYear: 2002));
+
+        Assert.Equal(5350, candidates[0].IdProduct);
+    }
+
+    [Fact]
+    public void An_exact_set_and_number_that_contradicts_artist_and_year_is_not_taken()
+    {
+        // Claude las "isd 257/264", maar de kaart zegt Mark Tedlin en © 2003: de Mirrodin-Swamp van Tedlin.
+        var candidates = BasicLands.Match(new CardQuery(Game.Magic, "Swamp", "isd", null, "257/264", Artist: "Mark Tedlin", CopyrightYear: 2003));
+
+        Assert.Equal(296, candidates[0].IdProduct);
+        Assert.DoesNotContain(candidates, c => c.IdProduct == 250372);
+    }
+
+    [Fact]
+    public void An_exact_match_that_fits_the_photo_is_still_taken() =>
+        Assert.Equal([296], BasicLands.Match(new CardQuery(Game.Magic, "Swamp", "mrd", null, "296/306", Artist: "Mark Tedlin", CopyrightYear: 2003))
+            .Select(c => c.IdProduct));
 }
