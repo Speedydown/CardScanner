@@ -52,10 +52,10 @@ public static class EbayMapper
     /// <summary>De waarde voor de eBay-conditiedescriptor "Card Condition" (40001) bij ongegradeerde kaarten.</summary>
     public static string CardConditionValue(Condition condition) => condition switch
     {
-        Condition.MT or Condition.NM => "400010", // Near mint or better
-        Condition.EX or Condition.GD => "400011", // Excellent
-        Condition.LP => "400012",                  // Very good
-        _ => "400013",                             // Poor
+        Condition.MT or Condition.NM => "400010", // Near mint or better (Zo goed als nieuw)
+        Condition.EX or Condition.GD => "400015", // Lightly played (Weinig gebruikt)
+        Condition.LP => "400016",                  // Moderately played (Gemiddeld gebruikt)
+        _ => "400017",                             // Heavily played (Veel gebruikt); de oude waarden 400011-400013 weigert eBay
     };
 
     public static string Finish(QueueItem item) => item.IsReverseHolo ? "Reverse Holo" : item.IsFoil ? (item.Game == Game.Pokemon ? "Holo" : "Foil") : "";

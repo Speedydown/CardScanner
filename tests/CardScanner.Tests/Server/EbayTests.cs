@@ -66,9 +66,9 @@ public sealed class EbayTests : IAsyncLifetime
 
     [Theory]
     [InlineData(Condition.NM, "400010")]
-    [InlineData(Condition.EX, "400011")]
-    [InlineData(Condition.LP, "400012")]
-    [InlineData(Condition.PO, "400013")]
+    [InlineData(Condition.EX, "400015")]
+    [InlineData(Condition.LP, "400016")]
+    [InlineData(Condition.PO, "400017")]
     public void Maps_the_condition_to_the_card_condition_descriptor(Condition condition, string expected) =>
         Assert.Equal(expected, EbayMapper.CardConditionValue(condition));
 
@@ -126,7 +126,7 @@ public sealed class EbayTests : IAsyncLifetime
 
         Assert.True(_api.LocationCreated);
         var item = _api.Items[$"cardscanner-{mew}"];
-        Assert.Equal("400012", item["conditionDescriptors"]![0]!["values"]![0]!.GetValue<string>());
+        Assert.Equal("400016", item["conditionDescriptors"]![0]!["values"]![0]!.GetValue<string>());
         Assert.Equal("https://img/mew.png", item["product"]!["imageUrls"]![0]!.GetValue<string>());
         Assert.Equal("67.56", _api.Offers.Single()["pricingSummary"]!["price"]!["value"]!.GetValue<string>());
 
