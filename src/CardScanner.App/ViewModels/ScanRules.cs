@@ -16,14 +16,20 @@ public enum ScanDecision
 }
 
 /// <summary>
-/// De vuistregels voor snel scannen: goedkope kaarten waarvan Claude zeker is gaan zonder bekijken in de wachtrij, en
-/// bij een waardevolle kaart met een onzekere conditie vraagt de app eerst om de achterkant (daar zie je witte randen
-/// en hoeken het best).
+/// De vuistregels voor snel scannen: goedkope kaarten waarvan Claude zeker is gaan zonder bekijken in de wachtrij
+/// (onder € 0,50 is redelijk zeker van de kaart al genoeg), en bij een waardevolle kaart met een onzekere conditie
+/// vraagt de app eerst om de achterkant (daar zie je witte randen en hoeken het best).
 /// </summary>
 public static class ScanRules
 {
     /// <summary>Tot en met deze voorgestelde prijs gaat een zekere kaart automatisch in de wachtrij.</summary>
     public const decimal AutoQueueMaxPrice = 1.00m;
+
+    /// <summary>Onder deze voorgestelde prijs is "redelijk zeker" van de kaart genoeg: de conditie maakt dan weinig uit.</summary>
+    public const decimal CheapAutoQueueBelowPrice = 0.50m;
+
+    /// <summary>Meer dan deze zekerheid over naam, set en nummer is genoeg voor een kaart onder <see cref="CheapAutoQueueBelowPrice"/>.</summary>
+    public const double CheapIdentification = 0.6;
 
     /// <summary>Vanaf deze waarde (voorgestelde prijs of trend) vraagt de app de achterkant als de conditie onzeker is.</summary>
     public const decimal AskForBackMinValue = 5.00m;
@@ -45,6 +51,12 @@ public static class ScanRules
         if (!conditionSure && !hasBack && Value(result) >= AskForBackMinValue)
         {
             return ScanDecision.AskForBack;
+        }
+
+        // Spotgoedkoop en redelijk zeker van de kaart: niet meer laten goedkeuren, ook als de conditie onzeker is.
+        if (result.SuggestedPrice is > 0m and < CheapAutoQueueBelowPrice && recognition.Confidence > CheapIdentification)
+        {
+            return ScanDecision.AutoQueue;
         }
 
         return conditionSure
