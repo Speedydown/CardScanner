@@ -124,6 +124,21 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
     /// <summary>Zo vaak wordt een foto na een verbindingsfout op de achtergrond automatisch opnieuw geprobeerd.</summary>
     public const int MaxConnectionRetries = 3;
 
+    /// <summary>Zo lang wacht de wachtrij als de server niet bereikbaar is of nog opstart, voor hij het opnieuw probeert.</summary>
+    public static readonly TimeSpan ServerRetryDelay = TimeSpan.FromSeconds(30);
+
+    /// <summary>Het wachten tot de volgende poging (vervangbaar in tests).</summary>
+    internal Func<TimeSpan, Task> Delay { get; set; } = DefaultDelay;
+
+    /// <summary>Standaard voor <see cref="Delay"/>; de tests zetten die op "nooit", zodat er geen poging na afloop van een test komt.</summary>
+    internal static Func<TimeSpan, Task> DefaultDelay { get; set; } = Task.Delay;
+
+    private bool _retryScheduled;
+
+    /// <summary>True terwijl de server onbereikbaar is of opstart: de foto's wachten en de wachtrij probeert het elke 30 s opnieuw.</summary>
+    [ObservableProperty]
+    public partial bool IsWaitingForServer { get; private set; }
+
     private readonly ICardScannerApi _api;
     private readonly IScanQueueStore _store;
     private readonly IBackgroundWork? _backgroundWork;
@@ -387,6 +402,26 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
         }
     }
 
+    private async void ScheduleServerRetry()
+    {
+        if (_retryScheduled)
+        {
+            return;
+        }
+
+        _retryScheduled = true;
+        try
+        {
+            await Delay(ServerRetryDelay);
+        }
+        finally
+        {
+            _retryScheduled = false;
+        }
+
+        EnsureProcessing();
+    }
+
     private void EnsureProcessing()
     {
         if (!_processing)
@@ -409,6 +444,7 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
                 try
                 {
                     var result = await ScanNowAsync(job.Photo.Jpeg, job.Back?.Jpeg, job.GameHint);
+                    IsWaitingForServer = false;
                     job.Result = result;
                     switch (ScanRules.Decide(result, job.Back is not null))
                     {
@@ -429,6 +465,17 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
                     // Waarschijnlijk netwerk weg omdat de app op de achtergrond stond: niet mislukt, later opnieuw.
                     job.ConnectionRetries++;
                     job.Status = ScanJobStatus.Waiting;
+                }
+                catch (ApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable
+                                              || (ex.IsNetworkFailure && !_backgroundDuringCurrent && !IsInBackground))
+                {
+                    // Server even weg (herstart, wifi) of nog aan het opstarten: dat ligt niet aan de foto. Niet mislukt,
+                    // maar wachten en het over 30 s opnieuw proberen, anders worden alle wachtende foto's in één keer Mislukt.
+                    job.Status = ScanJobStatus.Waiting;
+                    IsWaitingForServer = true;
+                    Changed();
+                    ScheduleServerRetry();
+                    return;
                 }
                 catch (Exception ex) // de achtergrondlus mag nooit stoppen door één foto
                 {
@@ -503,6 +550,7 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
         HasJobs = Jobs.Count > 0 || AutoQueuedCount > 0;
         var parts = new List<string>();
         if (waiting > 0) parts.Add($"{waiting} wachten");
+        if (IsWaitingForServer && waiting > 0) parts.Add("server niet bereikbaar, opnieuw over 30 s");
         if (busy > 0) parts.Add($"{busy} bezig");
         if (NeedsBackCount > 0) parts.Add($"{NeedsBackCount} achterkant nodig");
         if (DoneCount > 0) parts.Add($"{DoneCount} klaar om te bekijken");

@@ -586,7 +586,7 @@ public sealed class AppViewModelTests : IDisposable
     public void Connection_error_after_going_to_the_background_mid_recognition_is_retried_at_most_max_times() => UiThread.Run(async () =>
     {
         await _app.Factory.LoadCatalogAsync();
-        var queue = new ScanQueue(FlakyApi(_ => true), _app.Messenger, new FakeScanQueueStore());
+        var queue = new ScanQueue(FlakyApi(_ => true), _app.Messenger, new FakeScanQueueStore()) { Delay = _ => new TaskCompletionSource().Task };
 
         // De herkenning start op de voorgrond; de camera gaat open voordat de server antwoordt.
         var job = queue.Add(Photo(), 1, null);
@@ -613,18 +613,46 @@ public sealed class AppViewModelTests : IDisposable
         queue.Retry(job);
         Assert.Equal(0, job.ConnectionRetries);
         await queue.Idle;
-        Assert.Equal(ScanJobStatus.Failed, job.Status); // op de voorgrond: meteen Mislukt
+        Assert.Equal(ScanJobStatus.Waiting, job.Status); // op de voorgrond: wachten op de server, niet Mislukt
+        Assert.True(queue.IsWaitingForServer);
     });
 
     [Fact]
-    public void Connection_error_in_the_foreground_still_fails_right_away() => UiThread.Run(async () =>
+    public void Server_unreachable_in_the_foreground_keeps_all_photos_waiting_and_retries_later() => UiThread.Run(async () =>
     {
-        var queue = new ScanQueue(FlakyApi(_ => true), _app.Messenger, new FakeScanQueueStore());
+        // Server even weg (herstart): niet alle wachtende foto's in één keer Mislukt, maar wachten en opnieuw proberen.
+        await _app.Factory.LoadCatalogAsync();
+        var down = true;
+        var retry = new TaskCompletionSource();
+        var queue = new ScanQueue(FlakyApi(_ => down), _app.Messenger, new FakeScanQueueStore()) { Delay = _ => retry.Task };
+        var jobs = Enumerable.Range(1, 3).Select(i => queue.Add(Photo($"p{i}"), 1, null)).ToList();
+        await queue.Idle;
+
+        Assert.All(jobs, j => Assert.Equal(ScanJobStatus.Waiting, j.Status));
+        Assert.Equal(0, queue.FailedCount);
+        Assert.True(queue.IsWaitingForServer);
+        Assert.Contains("server niet bereikbaar", queue.SummaryText);
+
+        down = false;
+        retry.SetResult(); // de 30 seconden zijn om
+        await Task.Yield();
+        await queue.Idle;
+
+        Assert.All(jobs, j => Assert.Equal(ScanJobStatus.Done, j.Status));
+        Assert.False(queue.IsWaitingForServer);
+    });
+
+    [Fact]
+    public void Server_still_starting_up_gives_no_failures() => UiThread.Run(async () =>
+    {
+        // Catalogus nog niet geladen: de server antwoordt 503 en herkent niets; de foto blijft wachten.
+        var queue = new ScanQueue(_app.Api, _app.Messenger, new FakeScanQueueStore()) { Delay = _ => new TaskCompletionSource().Task };
         var job = queue.Add(Photo(), 1, null);
         await queue.Idle;
 
-        Assert.Equal(ScanJobStatus.Failed, job.Status);
-        Assert.Equal(0, job.ConnectionRetries);
+        Assert.Equal(ScanJobStatus.Waiting, job.Status);
+        Assert.True(queue.IsWaitingForServer);
+        Assert.Equal(0, _app.Factory.Recognizer.Calls);
     });
 
     [Fact]

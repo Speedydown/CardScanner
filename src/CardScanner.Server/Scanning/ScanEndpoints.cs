@@ -13,7 +13,7 @@ public static class ScanEndpoints
     public static IEndpointRouteBuilder MapScanEndpoints(this IEndpointRouteBuilder app)
     {
         // POST /api/scan (multipart: front, optioneel back, optioneel game-hint)
-        app.MapPost("/api/scan", async (HttpRequest request, ScanService scans, CancellationToken ct) =>
+        app.MapPost("/api/scan", async (HttpRequest request, ScanService scans, CardScanner.Server.Catalog.CatalogService catalog, CancellationToken ct) =>
         {
             if (!request.HasFormContentType)
             {
@@ -44,6 +44,15 @@ public static class ScanEndpoints
             if (errors.Count > 0)
             {
                 return Results.ValidationProblem(errors);
+            }
+
+            // Net na een (her)start laadt de catalogus nog (minuten op deze server). Dan nog niet herkennen: Claude zou
+            // werken voor een scan zonder kandidaten. De app wacht bij 503 en probeert het later opnieuw.
+            if (!catalog.IsReady)
+            {
+                return Results.Problem(
+                    detail: "De server start nog op (catalogus laden). Probeer het zo opnieuw.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
             }
 
             try

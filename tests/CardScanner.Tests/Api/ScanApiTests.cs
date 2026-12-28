@@ -96,19 +96,18 @@ public sealed class ScanApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Scan_without_catalog_still_returns_the_recognition()
+    public async Task Scan_while_the_catalog_is_still_loading_gives_503_without_calling_claude()
     {
-        var result = (await (await _client.PostAsync("/api/scan", Form(Jpeg))).Content
-            .ReadFromJsonAsync<ScanResult>(CardScannerJson.Options))!;
+        var response = await _client.PostAsync("/api/scan", Form(Jpeg));
 
-        Assert.Equal("Lightning Bolt", result.Recognition!.Name);
-        Assert.Empty(result.Candidates);
-        Assert.Null(result.SuggestedPrice);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(0, _factory.Recognizer.Calls);
     }
 
     [Fact]
     public async Task Failed_recognition_gives_502_with_scan_id_and_keeps_the_scan()
     {
+        await _factory.LoadCatalogAsync();
         _factory.Recognizer.Fail = true;
 
         var response = await _client.PostAsync("/api/scan", Form(Jpeg));
@@ -122,6 +121,7 @@ public sealed class ScanApiTests : IDisposable
     [Fact]
     public async Task Scan_row_exists_even_when_recognition_is_cancelled()
     {
+        await _factory.LoadCatalogAsync();
         _factory.Recognizer.Cancel = true;
 
         Assert.False((await _client.PostAsync("/api/scan", Form(Jpeg))).IsSuccessStatusCode);
