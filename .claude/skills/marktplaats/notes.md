@@ -53,3 +53,6 @@ Openbare repo: geen persoonlijke gegevens (naam, e-mail, postcode, adres) of wac
 - Wijzigen: op `/seller/view/m<nummer>` knop "Wijzig" → `/plaats/m<nummer>/edit` (zelfde velden), opslaan met
   `browser.mjs click "text=Opslaan"`. In het bewerkformulier geeft `\n\n` in de editor extra lege alinea's: gebruik
   daar enkele `\n` (en controleer altijd met `innerHTML`).
+- Bij meerdere advertenties achter elkaar viel de verbinding met de tab soms weg of bleef `open` hangen. `browser.mjs
+  reset` en dan opnieuw beginnen met een vers formulier werkte meteen (controleer eerst op "Mijn advertenties" dat de
+  vorige niet dubbel staat).
