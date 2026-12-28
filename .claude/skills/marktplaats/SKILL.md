@@ -70,6 +70,9 @@ Noemt Teake andere getallen ("vul aan tot 15", "vanaf 25 euro"), gebruik die.
      foil/holo/1st Edition, conditie in woorden (MT/NM = als nieuw, EX = uitstekend, GD = goed, LP = licht gespeeld,
      PL = gespeeld, PO = slecht) met de opmerking (`comment`) als die er is, en "Verzonden in een sleeve, goed
      verpakt." Geen toploader noemen: die heeft Teake niet. Elke advertentie een eigen tekst; niet dezelfde tekst kopiëren.
+   - **Foil/holo controleren**: komt de prijs vooral door foil, holo of reverse holo (foil-trend veel hoger dan de
+     gewone trend), bekijk dan eerst de eigen foto. Zie je geen glans of foil-sterretjes, of staat dezelfde kaart
+     (zelfde set en nummer) ook als niet-foil in de wachtrij, plaats hem dan niet en meld het aan Teake.
    - **Prijs**: vraagprijs = de prijs van het item naar boven afgerond op hele euro's. Bieden mag aan.
    - **Rubriek**: kies uit de suggesties die Marktplaats na de titel geeft de rubriek voor verzamelkaarten
      (Pokémon, Magic: The Gathering of verzamelkaartspellen).
