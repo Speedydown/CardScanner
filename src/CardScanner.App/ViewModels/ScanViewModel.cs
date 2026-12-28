@@ -232,9 +232,31 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
             return;
         }
 
+        await AddRecoveredPhotosAsync();
         while (await FetchPhotoAsync(source) is { } photo)
         {
             Queue.Add(photo, 1, SelectedGame?.Value);
+        }
+
+        await AddRecoveredPhotosAsync();
+    }
+
+    /// <summary>
+    /// Foto's die Android bewaarde toen het de app sloot terwijl de camera openstond, alsnog in de scanwachtrij.
+    /// </summary>
+    private async Task AddRecoveredPhotosAsync()
+    {
+        var recovered = await _photos.RecoverAsync();
+        foreach (var photo in recovered)
+        {
+            Queue.Add(photo, 1, SelectedGame?.Value);
+        }
+
+        if (recovered.Count > 0)
+        {
+            await _dialogs.ToastAsync(recovered.Count == 1
+                ? "1 eerder gemaakte foto teruggehaald"
+                : $"{recovered.Count} eerder gemaakte foto's teruggehaald");
         }
     }
 

@@ -1,4 +1,4 @@
-namespace CardScanner.App.Services;
+﻿namespace CardScanner.App.Services;
 
 /// <summary>Meldingen, bevestigingen en keuzelijsten (in de app via Shell, in tests nagebootst).</summary>
 public interface IDialogService
@@ -50,6 +50,12 @@ public interface IPhotoService
 
     /// <summary>Null als de gebruiker annuleert.</summary>
     Task<PhotoFile?> PickAsync();
+
+    /// <summary>
+    /// Foto's die Android bewaard heeft toen het de app sloot terwijl de camera openstond (MediaPicker-herstel). Elke
+    /// foto komt maar één keer terug. Zonder platform: een lege lijst.
+    /// </summary>
+    Task<IReadOnlyList<PhotoFile>> RecoverAsync() => Task.FromResult<IReadOnlyList<PhotoFile>>([]);
 }
 
 /// <summary>Geen toestemming voor camera of foto's (de platformcode vertaalt de MAUI-fout hiernaar).</summary>

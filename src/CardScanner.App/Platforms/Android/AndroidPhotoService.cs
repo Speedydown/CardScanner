@@ -34,11 +34,64 @@ public sealed class AndroidPhotoService : IPhotoService
             (await MediaPicker.Default.PickPhotosAsync(new MediaPickerOptions { SelectionLimit = 1, Title = "Kies een foto van de kaart" }))
                 ?.FirstOrDefault()));
 
-    private static async Task<FileResult?> PickerAsync(Func<Task<FileResult?>> picker)
+    /// <summary>Herstelde foto's die al zijn opgehaald toen een vastgelopen camera-actie werd opgeruimd.</summary>
+    private readonly List<PhotoFile> _recovered = [];
+
+    public async Task<IReadOnlyList<PhotoFile>> RecoverAsync()
+    {
+        var photos = new List<PhotoFile>(_recovered);
+        _recovered.Clear();
+        try
+        {
+            foreach (var result in await MediaPicker.GetRecoveredMediaPickerResultsAsync())
+            {
+                if (result.Kind != RecoveredMediaPickerResultKind.CaptureVideo && !result.Kind.ToString().Contains("Video"))
+                {
+                    foreach (var file in result.Files)
+                    {
+                        try
+                        {
+                            if (await ProcessAsync(file) is { } photo)
+                            {
+                                photos.Add(photo);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Android.Util.Log.Warn("CardScanner", $"Herstelde foto onleesbaar: {ex.Message}");
+                        }
+                    }
+                }
+
+                await MediaPicker.ClearRecoveredMediaPickerResultAsync(result.Id);
+            }
+        }
+        catch (Exception ex)
+        {
+            Android.Util.Log.Warn("CardScanner", $"MediaPicker-herstel mislukt: {ex.Message}");
+        }
+
+        return photos;
+    }
+
+    private async Task<FileResult?> PickerAsync(Func<Task<FileResult?>> picker)
     {
         try
         {
-            return await picker();
+            try
+            {
+                return await picker();
+            }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("pending", StringComparison.OrdinalIgnoreCase))
+            {
+                // Android sloot de app terwijl de camera openstond en MAUI wacht nog op een AndroidX-replay die niet
+                // meer komt: dan weigert elke nieuwe foto. Herstelde foto's bewaren, de hangende actie opruimen en
+                // het nog één keer proberen.
+                Android.Util.Log.Warn("CardScanner", $"Vastgelopen MediaPicker-actie opruimen: {ex.Message}");
+                _recovered.AddRange(await RecoverAsync());
+                await MediaPicker.DiscardPendingMediaPickerOperationAsync();
+                return await picker();
+            }
         }
         catch (MauiPermissionException ex)
         {
