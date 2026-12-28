@@ -56,3 +56,13 @@ Openbare repo: geen persoonlijke gegevens (naam, e-mail, postcode, adres) of wac
 - Bij meerdere advertenties achter elkaar viel de verbinding met de tab soms weg of bleef `open` hangen. `browser.mjs
   reset` en dan opnieuw beginnen met een vers formulier werkte meteen (controleer eerst op "Mijn advertenties" dat de
   vorige niet dubbel staat).
+
+## Berichten (alleen op verzoek van Teake beantwoorden)
+- Overzicht: `https://www.marktplaats.nl/messages`; gesprekken zijn links `/messages/<id>`. Openen markeert ze als gelezen.
+- Gesprekstekst: tussen "Marktplaats kan uit voorzorg…" en "Prettig handelen" in `document.body.innerText`.
+- Bericht: `browser.mjs type '[aria-label^="Schrijf hier je bericht"]' "<tekst>"` (één alinea: Enter verstuurt,
+  Shift+Enter is een nieuwe regel) en `browser.mjs click 'button[aria-label="Sturen"]'`.
+- Bod in de chat: knoppen Afwijzen / Tegenbod / Accepteren. Afwijzen opent een bevestiging ("Bod afwijzen?") met een
+  tweede knop Afwijzen (de laatste in de DOM).
+- Prijs wijzigen: `/plaats/m<nummer>/edit`, `#price.value` leegmaken en typen, Opslaan; daarna ook
+  `POST /api/listings` met de nieuwe prijs.
