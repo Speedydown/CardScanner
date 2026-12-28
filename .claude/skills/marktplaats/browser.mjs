@@ -23,11 +23,13 @@ import { CdpSession, listTargets, DEFAULT_CDP_HOST, DEFAULT_CDP_PORT } from '../
 
 const HOST = process.env.CDP_HOST ?? DEFAULT_CDP_HOST;
 const PORT = Number(process.env.CDP_PORT ?? DEFAULT_CDP_PORT);
-const HOME = 'https://www.marktplaats.nl/';
+// BROWSER_HOST/BROWSER_HOME: dezelfde helper voor een andere site gebruiken (bv. developer.ebay.com).
+const SITE = process.env.BROWSER_HOST ?? 'marktplaats.nl';
+const HOME = process.env.BROWSER_HOME ?? 'https://www.marktplaats.nl/';
 
 const isMarktplaats = (url) => {
   try {
-    return new URL(url).hostname.endsWith('marktplaats.nl');
+    return new URL(url).hostname.endsWith(SITE);
   } catch {
     return false;
   }
