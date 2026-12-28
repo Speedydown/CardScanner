@@ -55,6 +55,8 @@
                                     <Image Source="{Binding Thumbnail}" HeightRequest="66" Aspect="AspectFit" />
                                     <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
                                         <Label FontAttributes="Bold" Text="{Binding Title}" />
+                                        <Label FontSize="12" FontAttributes="Bold" TextColor="#B8860B" Text="{Binding FinishBadge}"
+                                               IsVisible="{Binding FinishBadge, Converter={StaticResource HasValue}}" />
                                         <Label Style="{StaticResource Hint}" Text="{Binding Subtitle}"
                                                IsVisible="{Binding Subtitle, Converter={StaticResource HasValue}}" />
                                         <HorizontalStackLayout Spacing="6">

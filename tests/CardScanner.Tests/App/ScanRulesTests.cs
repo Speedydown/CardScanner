@@ -37,4 +37,31 @@ public sealed class ScanRulesTests
         result.Candidates[0].IdProduct = null;
         Assert.Equal(ScanDecision.Review, ScanRules.Decide(result, hasBack: false));
     }
+
+    [Fact]
+    public void A_foil_magic_card_is_always_reviewed_even_when_cheap_and_sure()
+    {
+        var result = Result(0.20m, 0.99, 0.99);
+        result.Recognition!.IsFoil = true;
+        result.Prices!.TrendFoil = 0.20m;
+        Assert.Equal(ScanDecision.Review, ScanRules.Decide(result, hasBack: false));
+    }
+
+    [Fact]
+    public void A_pokemon_reverse_holo_is_always_reviewed()
+    {
+        var result = Result(0.20m, 0.99, 0.99);
+        result.Candidates[0].Game = Game.Pokemon;
+        result.Recognition!.Game = Game.Pokemon;
+        result.Recognition.IsReverseHolo = true;
+        Assert.Equal(ScanDecision.Review, ScanRules.Decide(result, hasBack: false));
+    }
+
+    [Theory]
+    [InlineData(Game.Magic, true, false, "FOIL")]
+    [InlineData(Game.Pokemon, true, false, "HOLO")]
+    [InlineData(Game.Pokemon, false, true, "REVERSE HOLO")]
+    [InlineData(Game.Magic, false, false, null)]
+    public void The_finish_label_shows_what_claude_saw(Game game, bool foil, bool reverseHolo, string? expected) =>
+        Assert.Equal(expected, ScanRules.FinishLabel(new RecognitionResult { Game = game, IsFoil = foil, IsReverseHolo = reverseHolo }));
 }

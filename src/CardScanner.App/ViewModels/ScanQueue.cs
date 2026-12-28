@@ -39,7 +39,7 @@ public sealed partial class ScanJob(int number, PhotoFile photo, int quantity, G
     public partial ScanJobStatus Status { get; internal set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Title), nameof(Subtitle))]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(Subtitle), nameof(FinishBadge))]
     public partial ScanResult? Result { get; internal set; }
 
     [ObservableProperty]
@@ -62,6 +62,9 @@ public sealed partial class ScanJob(int number, PhotoFile photo, int quantity, G
     private CardCandidate? Card => Result?.SelectedCandidate ?? Result?.Candidates.FirstOrDefault();
 
     public string Title => Card?.Name ?? Result?.Recognition?.Name ?? $"Foto {Number}";
+
+    /// <summary>"FOIL", "HOLO" of "REVERSE HOLO" als Claude dat zag (dat bepaalt de prijs sterk); anders leeg.</summary>
+    public string FinishBadge => ScanRules.FinishLabel(Result?.Recognition) is { } label ? $"✨ {label}" : "";
 
     public string Subtitle
     {

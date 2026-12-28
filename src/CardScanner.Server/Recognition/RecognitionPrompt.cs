@@ -29,6 +29,8 @@ public static class RecognitionPrompt
         - border_color: Magic only: the colour of the outer card border: "black", "white", "silver", "gold" or "borderless". Reprints with the same artwork often differ only in border colour. null for Pokemon or if unsure.
         - language: the language the card is printed in ("English" or "Dutch"; another Cardmarket language name only if the card clearly is in that language).
         - is_foil: true if the card is foil/holographic (for Pokemon: a holo card with holographic artwork).
+          Magic: be strict, most cards are NOT foil. Only true with clear evidence: a rainbow/iridescent foil sheen over the WHOLE card (art, frame and text box), often with a slight curl. A white glare spot, a lamp reflection, a glossy surface or a sleeve is NOT foil. Magic sets before Urza's Legacy (1999) have no regular foils. When in doubt: false.
+          Magic: be strict, most cards are NOT foil. Only true with clear evidence: a rainbow/iridescent foil sheen over the WHOLE card (art, frame and text box), often with a slight curl. A white glare spot, a lamp reflection, a glossy surface or a sleeve is NOT foil. Magic sets before Urza's Legacy (1999) have no regular foils. When in doubt: false.
         - is_first_edition: true only if a "1st Edition" / "Edition 1" stamp is visible on the card.
         - is_reverse_holo: true for a Pokemon reverse holo (the card body is foil, the artwork is not). false for Magic.
           Look at the artwork window itself: if the picture is NOT holographic but the frame or text box shines, it is a reverse holo (is_reverse_holo true, is_foil false). Only a holographic picture makes is_foil true. This decides between two different Cardmarket products with very different prices.

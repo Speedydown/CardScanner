@@ -31,6 +31,16 @@
 
                 <Label FontSize="20" FontAttributes="Bold" Text="{Binding Name}" />
                 <Label Text="{Binding SetLine}" />
+                <Border Padding="10,6" StrokeThickness="1" Stroke="#B8860B" BackgroundColor="#FFF8E1"
+                        IsVisible="{Binding IsFoil}">
+                    <Label TextColor="#7A5C00" FontAttributes="Bold"
+                           Text="✨ FOIL: de prijs is de foil-prijs. Klopt dat niet, vink Foil hieronder uit." />
+                </Border>
+                <Border Padding="10,6" StrokeThickness="1" Stroke="#B8860B" BackgroundColor="#FFF8E1"
+                        IsVisible="{Binding IsReverseHolo}">
+                    <Label TextColor="#7A5C00" FontAttributes="Bold"
+                           Text="✨ REVERSE HOLO: de prijs is de reverse-holo-prijs. Klopt dat niet, vink het hieronder uit." />
+                </Border>
                 <Label Style="{StaticResource Hint}" Text="{Binding GameLabel, StringFormat='Spel: {0}'}" />
                 <Label Style="{StaticResource Warning}"
                        Text="{Binding PriceMessage}"

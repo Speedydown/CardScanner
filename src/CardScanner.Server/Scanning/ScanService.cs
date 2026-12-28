@@ -89,6 +89,15 @@ public sealed class ScanService(
         {
             scan.SelectedIdProduct = idProduct;
             result.Prices = prices.GetPrices(recognition.Game, idProduct);
+
+            // Een Magic-printing zonder foil-prijzen bestaat (vrijwel) niet als foil: dan zag Claude glans voor foil aan.
+            if (recognition.Game == Game.Magic && recognition.IsFoil && result.Prices is { } p
+                && p.TrendFoil is not > 0m && p.LowFoil is not > 0m && p.Avg30Foil is not > 0m)
+            {
+                logger.LogInformation("Scan {ScanId}: foil herkend, maar idProduct {IdProduct} heeft geen foil-prijzen; foil uitgezet", scan.Id, idProduct);
+                recognition.IsFoil = false;
+            }
+
             result.SuggestedPrice = result.Prices is null ? null : prices.Suggest(result.Prices, recognition);
         }
 

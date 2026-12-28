@@ -53,6 +53,12 @@ public static class ScanRules
             return ScanDecision.AskForBack;
         }
 
+        // Foil of reverse holo (de duurdere prijs) laat Teake altijd zelf controleren: Claude ziet glans soms ten onrechte als foil.
+        if (HasSpecialFinish(Card(result)!.Game, recognition))
+        {
+            return ScanDecision.Review;
+        }
+
         // Spotgoedkoop en redelijk zeker van de kaart: niet meer laten goedkeuren, ook als de conditie onzeker is.
         if (result.SuggestedPrice is > 0m and < CheapAutoQueueBelowPrice && recognition.Confidence > CheapIdentification)
         {
@@ -112,6 +118,19 @@ public static class ScanRules
             : result.Prices?.Trend;
         return Math.Max(result.SuggestedPrice ?? 0, trend ?? 0);
     }
+
+    /// <summary>"FOIL" (Magic), "REVERSE HOLO" of "HOLO" (Pokemon) als Claude die afwerking zag; anders null.</summary>
+    public static string? FinishLabel(RecognitionResult? recognition) => recognition switch
+    {
+        null => null,
+        { Game: Game.Pokemon, IsReverseHolo: true } => "REVERSE HOLO",
+        { Game: Game.Pokemon, IsFoil: true } => "HOLO",
+        { Game: Game.Magic, IsFoil: true } => "FOIL",
+        _ => null,
+    };
+
+    /// <summary>Een afwerking die de prijs bepaalt: foil bij Magic, reverse holo bij Pokemon.</summary>
+    public static bool HasSpecialFinish(Game game, RecognitionResult recognition) => UsesFoilPrices(game, recognition);
 
     private static CardCandidate? Card(ScanResult result) => result.SelectedCandidate ?? result.Candidates.FirstOrDefault();
 
