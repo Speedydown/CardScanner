@@ -14,7 +14,8 @@ public sealed record CardQuery(
     bool? HoloArtwork = null,
     string? Artist = null,
     string? BorderColor = null,
-    int? CopyrightYear = null)
+    int? CopyrightYear = null,
+    Language? Language = null)
 {
     /// <summary>Pokemon: heeft de kaart een holo-afbeelding (holo, geen reverse holo)? Onderscheidt holo- en niet-holoproducten.</summary>
     public static CardQuery From(RecognitionResult r) => new(
@@ -22,7 +23,8 @@ public sealed record CardQuery(
         r.Game == Game.Pokemon ? r.IsFoil && !r.IsReverseHolo : null,
         r.Artist,
         r.BorderColor,
-        r.CopyrightYear);
+        r.CopyrightYear,
+        r.Language);
 }
 
 /// <summary>Compacte Scryfall-printing (alleen wat matching en de app nodig hebben).</summary>

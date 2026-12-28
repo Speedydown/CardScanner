@@ -64,6 +64,26 @@ public sealed class PokemonIndexTests
     }
 
     [Fact]
+    public async Task Japanese_card_gets_the_product_in_the_japanese_expansion()
+    {
+        var c = Assert.Single(await NewIndex().MatchAsync(
+            new CardQuery(Game.Pokemon, "Totodile", null, "Neo Genesis", "81", Language: Language.Japanese), Lookup));
+
+        Assert.Equal(363494, c.IdProduct);
+        Assert.Equal("Neo Genesis (Japans)", c.SetName);
+        Assert.Equal(0.8, c.Confidence);
+    }
+
+    [Fact]
+    public async Task Japanese_card_without_japanese_product_keeps_the_english_one()
+    {
+        var c = Assert.Single(await NewIndex().MatchAsync(
+            new CardQuery(Game.Pokemon, "Onix", null, "Neo Genesis", "69", Language: Language.Japanese), Lookup));
+
+        Assert.Equal(274469, c.IdProduct);
+    }
+
+    [Fact]
     public async Task Correct_tcgdex_id_is_kept()
     {
         var c = Assert.Single(await NewIndex().MatchAsync(new CardQuery(Game.Pokemon, "Totodile", null, "neo genesis", "80"), Lookup));

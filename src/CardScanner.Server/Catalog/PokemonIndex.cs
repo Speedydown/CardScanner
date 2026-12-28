@@ -113,6 +113,25 @@ public sealed class PokemonIndex
                 Learn(set, product.IdExpansion);
             }
 
+            // Japanse kaart: Cardmarket verkoopt die in een eigen (Japanse) expansion, niet onder het Engelse product.
+            if (query.Language == Language.Japanese && product is not null && JapaneseCounterpart(product) is { } jp)
+            {
+                return
+                [
+                    new()
+                    {
+                        Game = Game.Pokemon,
+                        IdProduct = jp.IdProduct,
+                        Name = card.Name,
+                        SetCode = set.Id,
+                        SetName = $"{set.Name} (Japans)",
+                        CollectorNumber = card.LocalId,
+                        ImageUrl = card.ImageUrl,
+                        Confidence = Math.Min(0.8, i == 0 ? confidence : Math.Round(confidence * 0.9, 2)),
+                    },
+                ];
+            }
+
             List<CardCandidate> result =
             [
                 new()
@@ -255,6 +274,20 @@ public sealed class PokemonIndex
 
         Learn(set, product.IdExpansion);
         return true;
+    }
+
+    /// <summary>
+    /// Het Japanse tegenstuk van een (Engels) product: dezelfde Cardmarket-naam, inclusief aanvallen, in precies één andere
+    /// expansion die niet als Engelse TCGdex-set bekend is. Bij meerdere kandidaat-expansions is het niet zeker: null.
+    /// </summary>
+    internal CardmarketProduct? JapaneseCounterpart(CardmarketProduct english)
+    {
+        var others = FindByName(english.Name)
+            .Where(p => p.IdExpansion != english.IdExpansion
+                        && string.Equals(p.Name, english.Name, StringComparison.OrdinalIgnoreCase)
+                        && !_setByExpansion.ContainsKey(p.IdExpansion))
+            .ToList();
+        return others.Select(p => p.IdExpansion).Distinct().Count() == 1 ? others.MinBy(p => p.IdProduct) : null;
     }
 
     /// <summary>Weet de index al welke Cardmarket-expansion bij deze set hoort?</summary>
