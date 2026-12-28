@@ -118,6 +118,10 @@ Teake wil dat vragen van kopers snel een antwoord krijgen, maar afspraken maakt 
    assistent of automatisering antwoordt.
 4. **Verdacht** (links naar andere sites, WhatsApp/e-mail buiten Marktplaats, "betaal via deze link",
    verificatiecodes, koeriers die vooraf betaald worden): niet reageren, alleen melden.
-5. Stijl: Nederlands (of de taal van de koper), kort, beleefd, "je/jij", zonder emoji-rijen. Elk antwoord op maat;
+5. Stijl: Nederlands (of de taal van de koper), kort, beleefd, "je/jij", zonder emoji-rijen. **Geen lappen tekst**:
+   één of twee korte zinnen, en meerdere kaarten als lijstje met één kaart per regel
+   (`- Naam nummer, set, staat: € prijs`), met een witregel tussen de stukjes. Typ met
+   `browser.mjs type --shift '[aria-label^=Schrijf]' 'regel 1\nregel 2'`: dan wordt `\n` Shift+Enter (nieuwe
+   regel) in plaats van Enter (versturen); verstuur daarna met de knop Sturen. Elk antwoord op maat;
    geen standaardtekst kopiëren. Weet je iets niet zeker, beantwoord dat deel dan niet (niet gokken) en meld het.
 6. Per gesprek hooguit één antwoord per keer; laat een gesprek waar Teake zelf als laatste schreef met rust.

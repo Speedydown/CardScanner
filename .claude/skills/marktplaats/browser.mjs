@@ -6,7 +6,7 @@
 //   node browser.mjs text [maxTekens]           zichtbare tekst van de pagina (om te lezen wat er staat)
 //   node browser.mjs eval <expressie|bestand.js> JavaScript in de pagina; de waarde komt als JSON terug
 //   node browser.mjs upload <css-selector> <bestand...>  bestanden in een <input type=file> zetten
-//   node browser.mjs type <css-selector> <tekst>   echt typen in een veld/editor (\n = Enter, één = nieuwe alinea)
+//   node browser.mjs type <css-selector> <tekst>   echt typen in een veld/editor (\n = Enter, Ã©Ã©n = nieuwe alinea)
 //   node browser.mjs click <css-selector|text=Knoptekst>  echte muisklik
 //   node browser.mjs clear <css-selector>       veld/editor leegmaken (Ctrl+A, Backspace)
 //   node browser.mjs shot <uit.png>             screenshot van de tab
@@ -14,7 +14,7 @@
 //   node browser.mjs download <url> <uit-bestand>  bestand van de CardScanner-server ophalen (foto's)
 //   node browser.mjs reset                      Marktplaats-tab sluiten (als hij hangt); de login blijft bewaard
 //
-// Alles gebeurt in één vaste tab op www.marktplaats.nl; andere tabs (Cardmarket) blijven met rust.
+// Alles gebeurt in Ã©Ã©n vaste tab op www.marktplaats.nl; andere tabs (Cardmarket) blijven met rust.
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -178,8 +178,11 @@ async function main() {
       }
       case 'type': {
         // Echte toetsenbordinvoer (voor rich-text editors): klik in het element en typ; \n wordt Enter.
-        const [selector, ...rest] = args;
+        // Met --shift als eerste argument wordt \n Shift+Enter: een nieuwe regel in een chat, waar Enter verstuurt.
+        const shift = args[0] === '--shift';
+        const [selector, ...rest] = shift ? args.slice(1) : args;
         const text = rest.join(' ').replace(/\\n/g, '\n');
+        const modifiers = shift ? 8 : 0;
         const ok = await session.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.scrollIntoView({ block: 'center' }); el.focus(); el.click(); const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true; })()`);
         if (!ok) {
           throw new Error(`Geen element voor ${selector}`);
@@ -187,8 +190,8 @@ async function main() {
 
         for (const [i, line] of text.split('\n').entries()) {
           if (i > 0) {
-            await session.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
-            await session.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+            await session.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', modifiers });
+            await session.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers });
           }
 
           if (line) {
