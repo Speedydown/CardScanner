@@ -219,6 +219,8 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
     public const string TakeBackAction = "Achterkant fotograferen";
     public const string SkipBackAction = "Zonder achterkant bekijken";
     public const string RecognizeAgainAction = "Opnieuw herkennen";
+    public const string StopAction = "Stoppen";
+    public const string BackPromptMessage = "Waardevol en de conditie is onzeker. Pak deze kaart en fotografeer de achterkant.";
 
     /// <summary>
     /// Foto, foto, foto, ... tot je de camera (of galerij) annuleert. Elke foto gaat meteen de scanwachtrij in met aantal
@@ -274,13 +276,23 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
 
         while (Queue.NextNeedsBack is { } job)
         {
-            await _dialogs.ToastAsync($"Achterkant van {job.Title}");
-            if (await FetchPhotoAsync(source) is not { } back)
+            // Eerst de kaart laten zien (eigen foto + catalogus), anders weet je niet welke kaart je moet pakken.
+            switch (await _dialogs.ChooseForCardAsync(job.Prompt(BackPromptMessage), [TakeBackAction, SkipBackAction], StopAction))
             {
-                break;
-            }
+                case TakeBackAction:
+                    if (await FetchPhotoAsync(source) is not { } back)
+                    {
+                        return;
+                    }
 
-            Queue.AddBack(job, back);
+                    Queue.AddBack(job, back);
+                    break;
+                case SkipBackAction:
+                    Queue.SkipBack(job);
+                    break;
+                default:
+                    return;
+            }
         }
     }
 
@@ -300,7 +312,7 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
                 Queue.Retry(job);
                 break;
             case ScanJobStatus.NeedsBack:
-                switch (await _dialogs.ChooseAsync($"{job.Title}: {job.StatusText}", [TakeBackAction, SkipBackAction, RemoveJobAction]))
+                switch (await _dialogs.ChooseForCardAsync(job.Prompt(BackPromptMessage), [TakeBackAction, SkipBackAction, RemoveJobAction]))
                 {
                     case TakeBackAction:
                         if (await GetPhotoAsync("Achterkant") is { } back)

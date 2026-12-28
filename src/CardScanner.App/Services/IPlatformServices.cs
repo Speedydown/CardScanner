@@ -15,7 +15,17 @@ public interface IDialogService
 
     /// <summary>Een korte melding onderaan het scherm.</summary>
     Task ToastAsync(string message);
+
+    /// <summary>
+    /// Een keuze met de kaart erbij: je eigen foto en de afbeelding uit de catalogus naast elkaar, zodat je ziet om welke
+    /// kaart het gaat. Zonder platform valt dit terug op <see cref="ChooseAsync"/>.
+    /// </summary>
+    Task<string?> ChooseForCardAsync(CardPrompt card, IReadOnlyList<string> options, string cancel = "Annuleren") =>
+        ChooseAsync($"{card.Title}: {card.Message}", options, cancel);
 }
+
+/// <summary>Een kaart om te tonen bij een keuze: titel (naam), regels eronder, eigen foto en catalogusafbeelding.</summary>
+public sealed record CardPrompt(string Title, string Details, string Message, string? PhotoPath, string? ImageUrl);
 
 /// <summary>De tabs van de app.</summary>
 public enum AppTab

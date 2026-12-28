@@ -85,6 +85,14 @@ public sealed partial class ScanJob(int number, PhotoFile photo, int quantity, G
         }
     }
 
+    /// <summary>De kaart zoals Claude hem herkende, met je eigen foto en de catalogusafbeelding, voor een keuze-popup.</summary>
+    public CardPrompt Prompt(string message) => new(
+        Title,
+        string.Join(" · ", new[] { Subtitle, FinishBadge }.Where(p => p.Length > 0)),
+        message,
+        Photo.LocalPath,
+        Card?.ImageUrl);
+
     public string StatusText => Status switch
     {
         ScanJobStatus.Waiting when ConnectionRetries > 0 => "Verbinding viel weg op de achtergrond: wordt opnieuw geprobeerd als de app weer open is",

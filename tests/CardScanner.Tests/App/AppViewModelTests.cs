@@ -449,8 +449,15 @@ public sealed class AppViewModelTests : IDisposable
         var calls = _app.Factory.Recognizer.Calls;
         recognized.ConditionConfidence = 0.9; // met de achterkant is Claude zeker
         _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.Camera);
+        _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.TakeBackAction);
         await scan.TakeBackPhotosCommand.ExecuteAsync(null);
         await scan.Queue.Idle;
+
+        // Voor de camera opengaat zie je welke kaart je moet pakken (naam, set, prijs), met de keuze om over te slaan.
+        var prompt = _app.Dialogs.CardPrompts.Single();
+        Assert.Equal(job.Photo.LocalPath, prompt.PhotoPath);
+        Assert.Contains("€", prompt.Details);
+        Assert.Equal([ScanViewModel.TakeBackAction, ScanViewModel.SkipBackAction], _app.Dialogs.Choices.Last().Options);
 
         Assert.Equal(["camera"], _app.Photos.Calls); // alleen de ene achterkant
         Assert.NotNull(job.Back);

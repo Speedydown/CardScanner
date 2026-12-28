@@ -41,6 +41,14 @@ public sealed class FakeDialogs : IDialogService
         return Task.FromResult(ChooseAnswers.Count > 0 ? ChooseAnswers.Dequeue() : null);
     }
 
+    public List<CardPrompt> CardPrompts { get; } = [];
+
+    public Task<string?> ChooseForCardAsync(CardPrompt card, IReadOnlyList<string> options, string cancel = "Annuleren")
+    {
+        CardPrompts.Add(card);
+        return ChooseAsync(card.Title, options, cancel);
+    }
+
     public Task<string?> PromptNumberAsync(string title, string message, string initialValue, string accept = "OK", string cancel = "Annuleren")
     {
         Prompts.Add((title, message));
