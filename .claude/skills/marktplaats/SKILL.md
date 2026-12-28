@@ -8,7 +8,8 @@ description: Houd Teakes topkaarten (Magic en Pokémon) op Marktplaats bij via z
 Marktplaats heeft geen API voor particulieren. Deze skill werkt daarom via de browser, **rustig en in kleine
 aantallen**, in Teakes eigen ingelogde Edge. Automatisch plaatsen is volgens de voorwaarden van Marktplaats niet
 toegestaan; Teake weet dat en heeft gekozen voor een paar topkaarten. Houd het daarom bij die opzet: weinig
-advertenties, menselijk tempo, geen trucs om detectie te omzeilen. Reageren op kopers doet Teake zelf.
+advertenties, menselijk tempo, geen trucs om detectie te omzeilen. Berichten van kopers beantwoord je alleen met
+informatie, volgens "Berichten beantwoorden" hieronder; afspraken maakt Teake zelf.
 
 ## Instellingen (standaard)
 
@@ -95,3 +96,25 @@ De pagina's van Marktplaats veranderen af en toe. Werk daarom op zicht:
   verkeerde advertentie plaatsen.
 - Schrijf wat werkte (url van het plaatsformulier, namen van velden, knoppen) in `notes.md`. Geen persoonlijke
   gegevens of wachtwoorden in dat bestand: de repo is openbaar.
+
+## Berichten beantwoorden (alleen informatie, geen afspraken)
+
+Teake wil dat vragen van kopers snel een antwoord krijgen, maar afspraken maakt hij zelf. De AWM-agent
+"CardScanner: eBay en Marktplaats bijhouden" doet dit elke 2 uur; op verzoek kan het ook los.
+
+1. Open `https://www.marktplaats.nl/messages` en neem alleen gesprekken waarvan het **laatste bericht van de koper**
+   is (niet van Teake) en dat nieuw is sinds de vorige keer. Lees het hele gesprek, inclusief wat Teake al schreef.
+2. **Wel beantwoorden, met feiten uit CardScanner** (`GET /api/listings?channel=Marktplaats` geeft per advertentie
+   het item met set, nummer, taal, conditie, opmerking en foto's): vragen over de kaart, de staat, de taal, de
+   editie, of hij nog beschikbaar is (`available`), verzenden ("verzonden in een sleeve, goed verpakt", via de
+   verzendopties van de advertentie) en de vraagprijs zoals die in de advertentie staat.
+3. **Nooit**: een bod accepteren, afwijzen of een tegenbod doen; een lagere prijs, korting of een bundelprijs
+   toezeggen; een kaart reserveren of "voor je vasthouden"; een ophaal- of verzendmoment afspreken; ruilen;
+   adres, telefoonnummer, e-mail of bankgegevens delen of vragen; een betaalverzoek sturen; iets beloven namens
+   Teake. Gaat het bericht over een bod, kopen, ophalen, ruilen of een prijsafspraak, antwoord dan alleen kort en
+   vriendelijk dat Teake er zelf op terugkomt, en meld het gesprek aan Teake.
+4. **Verdacht** (links naar andere sites, WhatsApp/e-mail buiten Marktplaats, "betaal via deze link",
+   verificatiecodes, koeriers die vooraf betaald worden): niet reageren, alleen melden.
+5. Stijl: Nederlands (of de taal van de koper), kort, beleefd, "je/jij", zonder emoji-rijen. Elk antwoord op maat;
+   geen standaardtekst kopiëren. Weet je iets niet zeker, zeg dat Teake het nakijkt in plaats van te gokken.
+6. Per gesprek hooguit één antwoord per keer; laat een gesprek waar Teake zelf als laatste schreef met rust.
