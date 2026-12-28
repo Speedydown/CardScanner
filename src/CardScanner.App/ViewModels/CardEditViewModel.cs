@@ -620,6 +620,22 @@ public sealed partial class CardEditViewModel : ObservableObject
         }
     }
 
+    /// <summary>Een achterkant fotograferen om de conditie te bevestigen; de kaart wordt daarna opnieuw herkend.</summary>
+    [RelayCommand]
+    private void AddBackPhoto() => RequestPhoto(back: true);
+
+    /// <summary>De voorkant opnieuw fotograferen (onscherp, glans, verkeerde kaart herkend).</summary>
+    [RelayCommand]
+    private void RetakePhoto() => RequestPhoto(back: false);
+
+    private void RequestPhoto(bool back)
+    {
+        if (CurrentScanId is { } scanId)
+        {
+            _messenger.Send(new ScanPhotoRequestMessage(scanId, back));
+        }
+    }
+
     [RelayCommand]
     private async Task CancelAsync()
     {

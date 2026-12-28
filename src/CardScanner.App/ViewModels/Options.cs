@@ -97,3 +97,9 @@ public sealed class QueueRow(QueueItemDto item, string? photoUrl)
 /// (als het die scan was) en de scanwachtrij op het toestel haalt de bijbehorende foto weg.
 /// </summary>
 public sealed record ScannedCardQueuedMessage(Guid? ScanId);
+
+/// <summary>
+/// Messenger-bericht vanaf het Resultaat-scherm: voor de scan <paramref name="ScanId"/> een achterkant toevoegen
+/// (<paramref name="Back"/> true) of de voorkant opnieuw fotograferen, en de kaart daarna opnieuw laten herkennen.
+/// </summary>
+public sealed record ScanPhotoRequestMessage(Guid ScanId, bool Back);

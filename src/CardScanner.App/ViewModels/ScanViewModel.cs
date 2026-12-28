@@ -1,4 +1,4 @@
-using CardScanner.App.Services;
+﻿using CardScanner.App.Services;
 using CardScanner.Core;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -11,7 +11,7 @@ namespace CardScanner.App.ViewModels;
 /// achtergrond herkend; de resultaten bekijk je later. Daarnaast één kaart met voorkant, optionele achterkant en aantal:
 /// in de scanwachtrij zetten ("In scanlijst, volgende kaart") of direct laten herkennen.
 /// </summary>
-public sealed partial class ScanViewModel : ObservableObject, IRecipient<ScannedCardQueuedMessage>
+public sealed partial class ScanViewModel : ObservableObject, IRecipient<ScannedCardQueuedMessage>, IRecipient<ScanPhotoRequestMessage>
 {
     public const string Camera = "Camera";
     public const string Gallery = "Galerij";
@@ -34,7 +34,7 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
         _editor = editor;
         Queue = queue;
         SelectedGame = GameOptions[0];
-        messenger.Register(this);
+        messenger.RegisterAll(this);
     }
 
     public IReadOnlyList<Option<Game?>> GameOptions { get; } =
@@ -107,7 +107,59 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
         }
     }
 
-    // ---- Scanlijst: één kaart (met achterkant en aantal) in de scanwachtrij ----
+    public void Receive(ScanPhotoRequestMessage message) => PendingPhotoChange = ChangePhotoAsync(message.ScanId, message.Back);
+
+    /// <summary>De laatst gestarte fotowijziging vanaf het Resultaat-scherm (voor tests).</summary>
+    internal Task PendingPhotoChange { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Vanaf het Resultaat-scherm: achterkant toevoegen of de voorkant opnieuw fotograferen, en opnieuw laten herkennen.
+    /// Een kaart uit de scanwachtrij gaat terug de wachtrij in; een losse scan van dit scherm wordt meteen opnieuw herkend.
+    /// </summary>
+    internal async Task ChangePhotoAsync(Guid scanId, bool back)
+    {
+        var job = Queue.Jobs.FirstOrDefault(j => j.Result?.ScanId == scanId);
+        var single = job is null && _lastScanId == scanId && Front is not null;
+        if (job is null && !single)
+        {
+            await _dialogs.AlertAsync("Foto wijzigen", "Deze kaart staat niet meer in de scanlijst. Scan hem opnieuw op het tabblad Scan.");
+            return;
+        }
+
+        if (await GetPhotoAsync(back ? "Foto achterkant" : "Foto voorkant") is not { } photo)
+        {
+            return;
+        }
+
+        if (job is not null)
+        {
+            if (back)
+            {
+                Queue.AddBack(job, photo);
+            }
+            else
+            {
+                Queue.ReplaceFront(job, photo);
+            }
+
+            _editor.Clear();
+            await _navigation.GoToAsync(AppTab.Scan);
+            return;
+        }
+
+        if (back)
+        {
+            Back = photo;
+        }
+        else
+        {
+            Front = photo;
+        }
+
+        await RecognizeAsync();
+    }
+
+    // ---- Scanlijst:één kaart (met achterkant en aantal) in de scanwachtrij ----
 
     private bool CanAddToBatch() => Front is not null && !IsBusy;
 

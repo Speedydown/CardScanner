@@ -488,6 +488,70 @@ public sealed class AppViewModelTests : IDisposable
     });
 
     [Fact]
+    public void Result_page_can_add_a_back_photo_and_the_card_is_recognized_again() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var scan = _app.CreateScan();
+        var job = scan.Queue.Add(Photo(), 1, null);
+        await scan.Queue.Idle;
+        await scan.OpenJobCommand.ExecuteAsync(job);
+        Assert.True(_app.Editor.HasUnsavedScan);
+        var calls = _app.Factory.Recognizer.Calls;
+
+        _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.Camera);
+        _app.Editor.AddBackPhotoCommand.Execute(null);
+        await scan.PendingPhotoChange;
+        await scan.Queue.Idle;
+
+        Assert.NotNull(job.Back);
+        Assert.Equal(calls + 1, _app.Factory.Recognizer.Calls);
+        Assert.Equal(ScanJobStatus.Done, job.Status);
+        Assert.False(_app.Editor.HasCard); // terug naar de scanlijst, het nieuwe resultaat staat daar klaar
+        Assert.Equal(AppTab.Scan, _app.Navigation.Visited.Last());
+    });
+
+    [Fact]
+    public void Result_page_can_retake_the_front_photo() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var scan = _app.CreateScan();
+        var job = scan.Queue.Add(Photo(), 1, null);
+        await scan.Queue.Idle;
+        await scan.OpenJobCommand.ExecuteAsync(job);
+        var oldPhoto = job.Photo;
+        var calls = _app.Factory.Recognizer.Calls;
+
+        _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.Camera);
+        _app.Editor.RetakePhotoCommand.Execute(null);
+        await scan.PendingPhotoChange;
+        await scan.Queue.Idle;
+
+        Assert.NotSame(oldPhoto, job.Photo);
+        Assert.Null(job.Back);
+        Assert.Equal(calls + 1, _app.Factory.Recognizer.Calls);
+        Assert.Equal(ScanJobStatus.Done, job.Status);
+    });
+
+    [Fact]
+    public void Cancelling_the_camera_from_the_result_page_keeps_the_result() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var scan = _app.CreateScan();
+        var job = scan.Queue.Add(Photo(), 1, null);
+        await scan.Queue.Idle;
+        await scan.OpenJobCommand.ExecuteAsync(job);
+        var calls = _app.Factory.Recognizer.Calls;
+
+        _app.Dialogs.ChooseAnswers.Enqueue(null!); // camera/galerij-keuze geannuleerd
+        _app.Editor.AddBackPhotoCommand.Execute(null);
+        await scan.PendingPhotoChange;
+
+        Assert.Null(job.Back);
+        Assert.Equal(calls, _app.Factory.Recognizer.Calls);
+        Assert.True(_app.Editor.HasUnsavedScan);
+    });
+
+    [Fact]
     public void Failed_recognition_stays_in_the_scan_queue_and_can_be_retried() => UiThread.Run(async () =>
     {
         await _app.Factory.LoadCatalogAsync();

@@ -28,6 +28,12 @@
                     <Image Grid.Row="1" Grid.Column="0" Source="{Binding CardImageUrl}" Aspect="AspectFit" />
                     <Image Grid.Row="1" Grid.Column="1" Source="{Binding OwnPhoto}" Aspect="AspectFit" />
                 </Grid>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding HasUnsavedScan}">
+                    <Button Grid.Column="0" Style="{StaticResource Secondary}" Text="Achterkant toevoegen"
+                            Command="{Binding AddBackPhotoCommand}" />
+                    <Button Grid.Column="1" Style="{StaticResource Secondary}" Text="Foto opnieuw maken"
+                            Command="{Binding RetakePhotoCommand}" />
+                </Grid>
 
                 <Label FontSize="20" FontAttributes="Bold" Text="{Binding Name}" />
                 <Label Text="{Binding SetLine}" />

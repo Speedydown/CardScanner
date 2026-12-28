@@ -29,7 +29,13 @@ public enum ScanJobStatus
 public sealed partial class ScanJob(int number, PhotoFile photo, int quantity, Game? gameHint, PhotoFile? back = null) : ObservableObject
 {
     public int Number { get; } = number;
-    public PhotoFile Photo { get; } = photo;
+    public PhotoFile Photo { get; private set; } = photo;
+
+    internal void ReplacePhoto(PhotoFile photo)
+    {
+        Photo = photo;
+        OnPropertyChanged(nameof(Photo));
+    }
     public PhotoFile? Back { get; internal set; } = back;
     public int Quantity { get; } = quantity;
     public Game? GameHint { get; } = gameHint;
@@ -296,6 +302,25 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
         }
 
         job.Back = Persist(back);
+        job.Result = null;
+        job.Error = null;
+        job.ConnectionRetries = 0;
+        job.Status = ScanJobStatus.Waiting;
+        Changed();
+        EnsureProcessing();
+    }
+
+    /// <summary>Vervangt de foto van de voorkant (bv. onscherp of met glans) en laat de kaart opnieuw herkennen.</summary>
+    public void ReplaceFront(ScanJob job, PhotoFile front)
+    {
+        if (!Jobs.Contains(job) || job.Status is ScanJobStatus.Recognizing)
+        {
+            return;
+        }
+
+        var old = job.Photo.LocalPath;
+        job.ReplacePhoto(Persist(front));
+        DeletePhotos(old);
         job.Result = null;
         job.Error = null;
         job.ConnectionRetries = 0;
