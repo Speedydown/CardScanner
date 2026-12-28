@@ -66,3 +66,5 @@ Openbare repo: geen persoonlijke gegevens (naam, e-mail, postcode, adres) of wac
   tweede knop Afwijzen (de laatste in de DOM).
 - Prijs wijzigen: `/plaats/m<nummer>/edit`, `#price.value` leegmaken en typen, Opslaan; daarna ook
   `POST /api/listings` met de nieuwe prijs.
+- Vanuit PowerShell verdwijnen dubbele aanhalingstekens in argumenten voor node: gebruik selectors zonder quotes, bijv. `browser.mjs type '[aria-label^=Schrijf]' "<tekst>"` en `browser.mjs click 'button[aria-label=Sturen]'`.
+- eBay-berichten zonder browser: Trading API `GetMyMessages` (header `X-EBAY-API-IAF-TOKEN` met het OAuth-toegangstoken, SITEID 146) werkt met het token van de server.
