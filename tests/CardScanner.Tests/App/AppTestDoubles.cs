@@ -64,6 +64,24 @@ public sealed class FakeDialogs : IDialogService
         return Task.FromResult(PromptAnswers.Count > 0 ? PromptAnswers.Dequeue() : null);
     }
 
+    /// <summary>
+    /// Antwoorden op de aantal-vraag met twee knoppen (tekst + Stoppen). Leeg: val terug op <see cref="PromptAnswers"/>,
+    /// waarbij een tekst "Volgende foto" betekent en null terug/annuleren.
+    /// </summary>
+    public Queue<QuantityAnswer?> QuantityAnswers { get; } = new();
+
+    public Task<QuantityAnswer?> PromptQuantityAsync(string title, string message, string initialValue, string accept, string stop)
+    {
+        Prompts.Add((title, message, initialValue));
+        if (QuantityAnswers.Count > 0)
+        {
+            return Task.FromResult(QuantityAnswers.Dequeue());
+        }
+
+        var text = PromptAnswers.Count > 0 ? PromptAnswers.Dequeue() : null;
+        return Task.FromResult(text is null ? null : new QuantityAnswer(text, Stop: false));
+    }
+
     public Task ToastAsync(string message)
     {
         Toasts.Add(message);

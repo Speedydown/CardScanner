@@ -17,7 +17,7 @@
 
             <!-- Snel scannen: foto, aantal, foto, aantal; Claude herkent op de achtergrond. -->
             <Label Style="{StaticResource Hint}"
-                   Text="Maak foto's achter elkaar: na elke foto vul je het aantal in (standaard 1) en gaat de camera weer open. Claude herkent ze op de achtergrond, dus je hoeft niet te wachten. Goedkope kaarten (tot € 1) waarvan Claude zeker is gaan meteen in de wachtrij. Bij een waardevolle kaart (vanaf € 5) met een onzekere conditie vraagt de app om de achterkant. De rest bekijk je daarna. De lijst blijft bewaard, ook als je de app sluit. Stoppen: annuleer de camera of kies Stoppen bij het aantal. Het aantal wijzig je later via de foto in de lijst (tikken of ✕)." />
+                   Text="Maak foto's achter elkaar: na elke foto vul je het aantal in (standaard 1) en gaat de camera weer open. Claude herkent ze op de achtergrond, dus je hoeft niet te wachten. Goedkope kaarten (tot € 1) waarvan Claude zeker is gaan meteen in de wachtrij. Bij een waardevolle kaart (vanaf € 5) met een onzekere conditie vraagt de app om de achterkant. De rest bekijk je daarna. De lijst blijft bewaard, ook als je de app sluit. Stoppen: annuleer de camera of kies Stoppen bij het aantal (het ingevulde aantal blijft bewaard). Het aantal wijzig je later via de foto in de lijst (tikken of ✕)." />
             <Button Text="Foto's maken"
                     AutomationId="QuickScanButton"
                     FontAttributes="Bold"

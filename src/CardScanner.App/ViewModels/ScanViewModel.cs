@@ -280,10 +280,12 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
     /// <summary>
     /// Foto, aantal, foto, aantal, ... Na elke foto vraagt de app het aantal (standaard 1, dus meteen op "Volgende foto"
     /// voor één exemplaar) en gaat de camera weer open. Claude herkent de foto's op de achtergrond, dus je hoeft niet te
-    /// wachten; de resultaten bekijk je daarna. Stoppen: annuleer de camera of kies "Stoppen" bij het aantal.
+    /// wachten; de resultaten bekijk je daarna. Stoppen: annuleer de camera of kies "Stoppen" bij het aantal; dat bewaart
+    /// het ingevulde aantal en opent de camera niet meer.
     /// <para>
     /// De foto staat al in de (bewaarde) scanwachtrij voordat het aantal gevraagd wordt, zodat hij niet kwijt kan raken:
-    /// "Stoppen" of de terugknop bij het aantal houdt hem met aantal 1. Weghalen kan daarna met ✕ in de lijst.
+    /// de terugknop bij het aantal houdt hem met aantal 1 en stopt ook. Weghalen kan daarna met ✕ in de lijst. De
+    /// automatische wachtrij op de server plaatst de kaart pas als het aantal vaststaat.
     /// </para>
     /// </summary>
     [RelayCommand]
@@ -299,9 +301,9 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
         {
             var job = Queue.Add(photo, 1, SelectedGame?.Value);
             Queue.BeginQuantityChange(job);
-            var quantity = await AskQuantityAsync($"Foto {job.Number}: aantal", "1", NextPhotoAccept, StopAction);
-            await Queue.EndQuantityChangeAsync(job, quantity);
-            if (quantity is null)
+            var answer = await AskQuickQuantityAsync($"Foto {job.Number}: aantal");
+            await Queue.EndQuantityChangeAsync(job, answer?.Quantity);
+            if (answer is not { Stop: false })
             {
                 break;
             }
@@ -310,11 +312,14 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
         await AddRecoveredPhotosAsync();
     }
 
+    private const string QuantityQuestion = "Hoeveel exemplaren van deze kaart?";
+    private const string QuantityInvalid = "Vul een aantal in van 1 tot en met 999.";
+
     /// <summary>Vraagt het aantal (1–999) tot het geldig is; null als de gebruiker annuleert.</summary>
-    private async Task<int?> AskQuantityAsync(string title, string initial, string accept = "OK", string cancel = "Annuleren")
+    private async Task<int?> AskQuantityAsync(string title, string initial)
     {
-        var message = "Hoeveel exemplaren van deze kaart?";
-        while (await _dialogs.PromptNumberAsync(title, message, initial, accept, cancel) is { } text)
+        var message = QuantityQuestion;
+        while (await _dialogs.PromptNumberAsync(title, message, initial) is { } text)
         {
             if (Formatting.TryParseQuantity(text, out var quantity))
             {
@@ -322,7 +327,28 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
             }
 
             initial = "1";
-            message = "Vul een aantal in van 1 tot en met 999.";
+            message = QuantityInvalid;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Het aantal in de snelle scanlus, tot het geldig is: beide knoppen ("Volgende foto" en "Stoppen") geven het aantal
+    /// terug, plus of de reeks stopt. Null bij terug/annuleren.
+    /// </summary>
+    private async Task<(int Quantity, bool Stop)?> AskQuickQuantityAsync(string title)
+    {
+        var initial = "1";
+        var message = QuantityQuestion;
+        while (await _dialogs.PromptQuantityAsync(title, message, initial, NextPhotoAccept, StopAction) is { } answer)
+        {
+            if (Formatting.TryParseQuantity(answer.Text, out var quantity))
+            {
+                return (quantity, answer.Stop);
+            }
+
+            message = QuantityInvalid;
         }
 
         return null;

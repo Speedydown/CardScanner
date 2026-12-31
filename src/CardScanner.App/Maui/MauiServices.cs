@@ -35,6 +35,55 @@ public sealed class ShellDialogService : IDialogService
         MainThread.InvokeOnMainThreadAsync(() =>
             Page.DisplayPromptAsync(title, message, accept, cancel, maxLength: 3, keyboard: Keyboard.Numeric, initialValue: initialValue));
 
+    /// <summary>
+    /// Op Android een AlertDialog met een cijferveld: beide knoppen geven het getal terug (DisplayPromptAsync heeft maar
+    /// één knop die de invoer teruggeeft). Terug of naast de dialoog tikken: null.
+    /// </summary>
+    public async Task<QuantityAnswer?> PromptQuantityAsync(string title, string message, string initialValue, string accept, string stop)
+    {
+#if ANDROID
+        var done = new TaskCompletionSource<QuantityAnswer?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await MainThread.InvokeOnMainThreadAsync(() =>
+        {
+            var activity = Platform.CurrentActivity ?? throw new InvalidOperationException("Geen actieve Android-activity.");
+            var input = new Android.Widget.EditText(activity)
+            {
+                InputType = Android.Text.InputTypes.ClassNumber,
+                Text = initialValue,
+            };
+            input.SetFilters([new Android.Text.InputFilterLengthFilter(3)]);
+            input.SetSelectAllOnFocus(true);
+            var padding = (int)(20 * activity.Resources!.DisplayMetrics!.Density);
+            var container = new Android.Widget.FrameLayout(activity);
+            container.SetPadding(padding, padding / 2, padding, 0);
+            container.AddView(input);
+
+            var dialog = new AndroidX.AppCompat.App.AlertDialog.Builder(activity)
+                .SetTitle(title)!
+                .SetMessage(message)!
+                .SetView(container)!
+                .SetPositiveButton(accept, (_, _) => done.TrySetResult(new QuantityAnswer(input.Text ?? "", Stop: false)))!
+                .SetNegativeButton(stop, (_, _) => done.TrySetResult(new QuantityAnswer(input.Text ?? "", Stop: true)))!
+                .SetOnCancelListener(new CancelListener(() => done.TrySetResult(null)))!
+                .Create();
+            dialog.Window?.SetSoftInputMode(Android.Views.SoftInput.StateAlwaysVisible);
+            dialog.Show();
+            input.RequestFocus();
+        });
+        return await done.Task;
+#else
+        var text = await PromptNumberAsync(title, message, initialValue, accept, stop);
+        return text is null ? null : new QuantityAnswer(text, Stop: false);
+#endif
+    }
+
+#if ANDROID
+    private sealed class CancelListener(Action onCancel) : Java.Lang.Object, Android.Content.IDialogInterfaceOnCancelListener
+    {
+        public void OnCancel(Android.Content.IDialogInterface? dialog) => onCancel();
+    }
+#endif
+
     public async Task<string?> ChooseForCardAsync(CardPrompt card, IReadOnlyList<string> options, string cancel = "Annuleren")
     {
         var done = new TaskCompletionSource<string?>();

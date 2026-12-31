@@ -13,6 +13,12 @@ public interface IDialogService
     /// <summary>Vraagt om een getal (numeriek toetsenbord); null bij annuleren.</summary>
     Task<string?> PromptNumberAsync(string title, string message, string initialValue, string accept = "OK", string cancel = "Annuleren");
 
+    /// <summary>
+    /// Vraagt een aantal (numeriek toetsenbord) met twee knoppen die allebei het ingevulde getal teruggeven, bv.
+    /// "Volgende foto" en "Stoppen", plus of de stopknop gekozen is. Null bij terug/annuleren.
+    /// </summary>
+    Task<QuantityAnswer?> PromptQuantityAsync(string title, string message, string initialValue, string accept, string stop);
+
     /// <summary>Een korte melding onderaan het scherm.</summary>
     Task ToastAsync(string message);
 
@@ -24,7 +30,10 @@ public interface IDialogService
         ChooseAsync($"{card.Title}: {card.Message}", options, cancel);
 }
 
-/// <summary>Een kaart om te tonen bij een keuze: titel (naam), regels eronder, eigen foto en catalogusafbeelding.</summary>
+/// <summary>Het ingevulde aantal (nog niet gecontroleerd) en of de stopknop gekozen is.</summary>
+public sealed record QuantityAnswer(string Text, bool Stop);
+
+/// <summary>Een kaart om te tonen bij een keuze:titel (naam), regels eronder, eigen foto en catalogusafbeelding.</summary>
 public sealed record CardPrompt(string Title, string Details, string Message, string? PhotoPath, string? ImageUrl);
 
 /// <summary>De tabs van de app.</summary>

@@ -392,7 +392,7 @@ public sealed class AppViewModelTests : IDisposable
         _app.Dialogs.PromptAnswers.Enqueue("4");
         _app.Dialogs.PromptAnswers.Enqueue("0"); // ongeldig: opnieuw gevraagd
         _app.Dialogs.PromptAnswers.Enqueue("2");
-        _app.Dialogs.PromptAnswers.Enqueue(null); // "Stoppen" of terugknop: de foto blijft (aantal 1), de camera niet meer open
+        _app.Dialogs.PromptAnswers.Enqueue(null); // terugknop: de foto blijft (aantal 1), de camera niet meer open
 
         await scan.QuickScanCommand.ExecuteAsync(null);
 
@@ -409,6 +409,56 @@ public sealed class AppViewModelTests : IDisposable
         Assert.Equal("4", _app.Editor.QuantityText);
         await _app.Editor.SaveCommand.ExecuteAsync(null);
         Assert.Equal(4, Assert.Single((await _app.Api.GetQueueAsync(null)).Items).Quantity);
+    });
+
+    [Fact]
+    public void Quick_scan_stop_keeps_the_entered_quantity_and_ends_the_series() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var scan = _app.CreateScan();
+        var queue = scan.Queue;
+        _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.Camera);
+        _app.Dialogs.QuantityAnswers.Enqueue(new QuantityAnswer("3", Stop: true));
+
+        await scan.QuickScanCommand.ExecuteAsync(null);
+
+        Assert.Equal(["camera"], _app.Photos.Calls); // geen nieuwe camera/kiezer na Stoppen
+        Assert.Single(_app.Dialogs.Choices); // alleen de bronkeuze aan het begin
+        var job = Assert.Single(queue.Jobs);
+        Assert.Equal(3, job.Quantity);
+        Assert.Equal(3, Assert.Single(_app.ScanStore.Jobs).Quantity);
+
+        await queue.Idle;
+        await scan.ReviewNextCommand.ExecuteAsync(null);
+        Assert.Equal("3", _app.Editor.QuantityText);
+        await _app.Editor.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(3, Assert.Single((await _app.Api.GetQueueAsync(null)).Items).Quantity);
+    });
+
+    [Fact]
+    public void Quick_scan_stop_with_an_invalid_quantity_asks_again_and_auto_queues_with_the_final_quantity() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var recognized = _app.Factory.Recognizer.Result;
+        recognized.Condition = Condition.LP; // onder de € 1 en zeker: automatisch naar de server, maar pas na het aantal
+        recognized.ConditionConfidence = 0.9;
+        var scan = _app.CreateScan();
+        var queue = scan.Queue;
+        _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.Camera);
+        _app.Dialogs.QuantityAnswers.Enqueue(new QuantityAnswer("0", Stop: true)); // ongeldig: opnieuw gevraagd
+        _app.Dialogs.QuantityAnswers.Enqueue(new QuantityAnswer("", Stop: true)); // leeg: ook opnieuw
+        _app.Dialogs.QuantityAnswers.Enqueue(new QuantityAnswer("2", Stop: true));
+
+        await scan.QuickScanCommand.ExecuteAsync(null);
+
+        Assert.Equal(["camera"], _app.Photos.Calls);
+        Assert.Equal(["Foto 1: aantal", "Foto 1: aantal", "Foto 1: aantal"], _app.Dialogs.Prompts.Select(p => p.Title));
+        Assert.Equal("Vul een aantal in van 1 tot en met 999.", _app.Dialogs.Prompts[1].Message);
+
+        await queue.Idle;
+        Assert.Empty(queue.Jobs);
+        Assert.Equal(1, queue.AutoQueuedCount);
+        Assert.Equal(2, Assert.Single((await _app.Api.GetQueueAsync(null)).Items).Quantity);
     });
 
     [Fact]
