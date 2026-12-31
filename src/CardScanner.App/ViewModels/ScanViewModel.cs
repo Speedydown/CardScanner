@@ -445,13 +445,18 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
 
                 break;
             case ScanJobStatus.Waiting or ScanJobStatus.Recognizing:
-                switch (await _dialogs.ChooseAsync($"Foto {job.Number}: {job.StatusText}", [ChangeQuantityAction, RemoveJobAction]))
+                var choice = await ChooseHoldingAsync(job, $"Foto {job.Number}: {job.StatusText}", [ChangeQuantityAction, RemoveJobAction]);
+                switch (choice)
                 {
                     case ChangeQuantityAction:
-                        await ChangeQuantityAsync(job);
+                        await ChangeQuantityAsync(job); // sluit het vasthouden zelf af, met het nieuwe aantal
                         break;
                     case RemoveJobAction:
                         Queue.Remove(job);
+                        await Queue.EndQuantityChangeAsync(job, null); // weggehaald: gaat niet meer naar de server
+                        break;
+                    default:
+                        await Queue.EndQuantityChangeAsync(job, null); // alsnog automatisch in de wachtrij
                         break;
                 }
 
@@ -483,28 +488,47 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
         // Een herkende kaart: weghalen, het aantal aanpassen of opnieuw laten herkennen (bv. als de set niet klopt).
         if (job.Status is ScanJobStatus.Done or ScanJobStatus.NeedsBack)
         {
-            var choice = await _dialogs.ChooseAsync($"{job.Title}", [RecognizeAgainAction, ChangeQuantityAction, RemoveJobAction]);
-            if (choice == RecognizeAgainAction)
+            var choice = await ChooseHoldingAsync(job, $"{job.Title}", [RecognizeAgainAction, ChangeQuantityAction, RemoveJobAction]);
+            switch (choice)
             {
-                CloseIfOpen(job);
-                Queue.RecognizeAgain(job);
-                return;
-            }
-
-            if (choice == ChangeQuantityAction)
-            {
-                await ChangeQuantityAsync(job);
-                return;
-            }
-
-            if (choice != RemoveJobAction)
-            {
-                return;
+                case RecognizeAgainAction:
+                    CloseIfOpen(job);
+                    Queue.RecognizeAgain(job); // wist een vastgehouden automatische wachtrij-plaatsing
+                    await Queue.EndQuantityChangeAsync(job, null);
+                    return;
+                case ChangeQuantityAction:
+                    await ChangeQuantityAsync(job);
+                    return;
+                case RemoveJobAction:
+                    break;
+                default:
+                    await Queue.EndQuantityChangeAsync(job, null);
+                    return;
             }
         }
 
         Queue.Remove(job);
+        await Queue.EndQuantityChangeAsync(job, null); // na het weghalen: een vastgehouden kaart gaat niet meer naar de server
         CloseIfOpen(job);
+    }
+
+    /// <summary>
+    /// Een keuzemenu voor een foto in de scanlijst. Zolang het openstaat zet de herkenning de kaart niet automatisch in
+    /// de wachtrij op de server (je kiest misschien "Aantal wijzigen"). De aanroeper sluit dat af met
+    /// <see cref="ScanQueue.EndQuantityChangeAsync"/>, ook bij annuleren; <see cref="ChangeQuantityAsync"/> doet dat zelf.
+    /// </summary>
+    private async Task<string?> ChooseHoldingAsync(ScanJob job, string title, IReadOnlyList<string> options)
+    {
+        Queue.BeginQuantityChange(job);
+        try
+        {
+            return await _dialogs.ChooseAsync(title, options);
+        }
+        catch
+        {
+            await Queue.EndQuantityChangeAsync(job, null);
+            throw;
+        }
     }
 
     private void CloseIfOpen(ScanJob job)

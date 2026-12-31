@@ -1,4 +1,4 @@
-using CardScanner.App.Services;
+﻿using CardScanner.App.Services;
 using CardScanner.App.ViewModels;
 using CardScanner.Core;
 using CommunityToolkit.Mvvm.Messaging;
@@ -434,6 +434,68 @@ public sealed class AppViewModelTests : IDisposable
         Assert.Equal(3, Assert.Single((await _app.Api.GetQueueAsync(null)).Items).Quantity);
         Assert.False(await queue.EndQuantityChangeAsync(job, 5)); // staat niet meer in de scanlijst
     });
+
+    /// <summary>Tik op een foto die nog herkend wordt; de herkenning (goedkoop en zeker) wordt klaar terwijl het menu openstaat.</summary>
+    private async Task<(ScanViewModel Scan, ScanJob Job)> OpenMenuWhileCheapSureCardIsRecognizedAsync(string? choice, string? quantity = null)
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var recognized = _app.Factory.Recognizer.Result;
+        recognized.Condition = Condition.LP; // onder de € 1 en zeker: normaal meteen naar de server
+        recognized.ConditionConfidence = 0.9;
+        var scan = _app.CreateScan();
+        var queue = scan.Queue;
+        var job = queue.Add(new PhotoFile("/cache/a.jpg", FakePhotos.Jpeg), 1, null);
+        Assert.NotEqual(ScanJobStatus.Done, job.Status);
+
+        _app.Dialogs.WhileChoosing = async () =>
+        {
+            await queue.Idle;
+            Assert.Same(job, Assert.Single(queue.Jobs)); // het menu staat open: nog niet naar de server
+            Assert.Equal(ScanJobStatus.Done, job.Status);
+            Assert.Empty((await _app.Api.GetQueueAsync(null)).Items);
+        };
+        _app.Dialogs.ChooseAnswers.Enqueue(choice);
+        if (quantity is not null)
+        {
+            _app.Dialogs.PromptAnswers.Enqueue(quantity);
+        }
+
+        await scan.OpenJobCommand.ExecuteAsync(job);
+        Assert.Null(_app.Dialogs.WhileChoosing); // het menu is echt tijdens de herkenning getoond
+        return (scan, job);
+    }
+
+    [Fact]
+    public void Quantity_changed_from_the_menu_while_recognizing_goes_into_the_server_queue_with_the_new_quantity() => UiThread.Run(async () =>
+    {
+        var (scan, _) = await OpenMenuWhileCheapSureCardIsRecognizedAsync(ScanViewModel.ChangeQuantityAction, "4");
+
+        Assert.Empty(scan.Queue.Jobs);
+        Assert.Equal(1, scan.Queue.AutoQueuedCount);
+        Assert.Equal(4, Assert.Single((await _app.Api.GetQueueAsync(null)).Items).Quantity);
+        Assert.Empty(_app.Dialogs.Alerts);
+    });
+
+    [Fact]
+    public void Cancelled_menu_while_recognizing_still_puts_the_card_into_the_server_queue_with_the_old_quantity() => UiThread.Run(async () =>
+    {
+        var (scan, _) = await OpenMenuWhileCheapSureCardIsRecognizedAsync(null);
+
+        Assert.Empty(scan.Queue.Jobs);
+        Assert.Equal(1, scan.Queue.AutoQueuedCount);
+        Assert.Equal(1, Assert.Single((await _app.Api.GetQueueAsync(null)).Items).Quantity);
+    });
+
+    [Fact]
+    public void Photo_removed_from_the_menu_while_recognizing_does_not_go_into_the_server_queue() => UiThread.Run(async () =>
+    {
+        var (scan, _) = await OpenMenuWhileCheapSureCardIsRecognizedAsync(ScanViewModel.RemoveJobAction);
+
+        Assert.Empty(scan.Queue.Jobs);
+        Assert.Equal(0, scan.Queue.AutoQueuedCount);
+        Assert.Empty((await _app.Api.GetQueueAsync(null)).Items);
+    });
+
     [Fact]
     public void Quantity_of_a_scanned_photo_can_be_changed_later() => UiThread.Run(async () =>
     {

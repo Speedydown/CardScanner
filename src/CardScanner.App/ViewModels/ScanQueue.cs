@@ -351,6 +351,7 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
         job.Result = null;
         job.Error = null;
         job.ConnectionRetries = 0;
+        job.AutoQueueHeld = false; // het oude resultaat geldt niet meer
         job.Status = ScanJobStatus.Waiting;
         Changed();
         EnsureProcessing();

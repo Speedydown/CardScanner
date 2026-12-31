@@ -35,10 +35,19 @@ public sealed class FakeDialogs : IDialogService
         return Task.FromResult(ConfirmAnswer);
     }
 
-    public Task<string?> ChooseAsync(string title, IReadOnlyList<string> options, string cancel = "Annuleren")
+    /// <summary>Draait terwijl het keuzemenu openstaat (eenmalig), bv. om de herkenning intussen klaar te laten worden.</summary>
+    public Func<Task>? WhileChoosing { get; set; }
+
+    public async Task<string?> ChooseAsync(string title, IReadOnlyList<string> options, string cancel = "Annuleren")
     {
         Choices.Add((title, options));
-        return Task.FromResult(ChooseAnswers.Count > 0 ? ChooseAnswers.Dequeue() : null);
+        if (WhileChoosing is { } whileChoosing)
+        {
+            WhileChoosing = null;
+            await whileChoosing();
+        }
+
+        return ChooseAnswers.Count > 0 ? ChooseAnswers.Dequeue() : null;
     }
 
     public List<CardPrompt> CardPrompts { get; } = [];
