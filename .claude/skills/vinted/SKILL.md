@@ -59,8 +59,19 @@ Noemt Teake andere getallen, gebruik die.
    - **Eerste keer ooit** (geen Vinted-listings in CardScanner): plaats er één, laat Teake de link zien en ga pas
      verder als hij akkoord is.
 5. **Berichten**: zelfde regels als bij Marktplaats ("Berichten beantwoorden"): alleen informatie, altijd als Teake
-   in de ik-vorm, kort en met witregels, nooit een bod accepteren of afwijzen, niets reserveren, geen afspraken.
-   Een bod via de knop "Bod" van Vinted laat je staan en meld je aan Teake.
+   in de ik-vorm, kort en met witregels, niets reserveren, geen afspraken.
+   **Biedingen** (knop "Bod" van Vinted, met Accepteren/Afwijzen): Teake heeft afgesproken dat je een bod
+   automatisch accepteert als het verschil klein is:
+   - Waarde = de price van het item in CardScanner (GET /api/queue/{id}); bij een bundel de som van de items.
+     Zoek het item via de Vinted-artikel-id in GET /api/listings?channel=Vinted (externalId: "v<id>").
+   - **Accepteren** als od >= waarde - min(20% van de waarde, €5). Voorbeelden: waarde €13 → vanaf €10,40;
+     waarde €38 → vanaf €33. Alleen als elk item nog beschikbaar is (vailable: true, status niet Sold).
+   - Lager bod: niet accepteren, niet afwijzen en geen tegenbod; laten staan en aan Teake melden met bod, waarde
+     en de grens.
+   - Na accepteren betaalt de koper via Vinted. Staat er "Verkocht (verzend deze bestelling uiterlijk ...)": boek af
+     met POST /api/queue/{id}/sold (channel Vinted, prijs = bod, bij een bundel naar verhouding verdeeld,
+     externalRef <id>), dan DELETE /api/listings/Vinted/{itemId} (ook als er nog een exemplaar over is, het
+     Vinted-artikel is dan weg), en meld Teake de verzenddatum.
 6. **Rapport**: kort, in het Nederlands: hoeveel artikelen er stonden, wat er is weggehaald, wat is afgeboekt, wat
    er nieuw staat (met links) en wat niet lukte.
 
