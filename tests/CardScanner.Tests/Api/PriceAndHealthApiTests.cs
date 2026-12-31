@@ -72,6 +72,22 @@ public sealed class PriceAndHealthApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Health_catalog_age_ignores_other_files_in_the_cache_dir()
+    {
+        await _factory.LoadCatalogAsync();
+        // EbayClient bewaart zijn refresh token in dezelfde map; een oud token mag de catalogus niet oud laten lijken.
+        var token = Path.Combine(_factory.CachePath, "ebay-token.json");
+        File.WriteAllText(token, "{}");
+        File.SetLastWriteTimeUtc(token, DateTime.UtcNow.AddDays(-30));
+
+        using var json = JsonDocument.Parse(await _client.GetStringAsync("/health"));
+
+        var catalog = json.RootElement.GetProperty("catalog");
+        Assert.True(catalog.GetProperty("ageHours").GetDouble() < 1);
+        Assert.Equal("ok", json.RootElement.GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task Requests_from_outside_the_lan_get_403()
     {
         _factory.RemoteIp = IPAddress.Parse("8.8.8.8");

@@ -22,6 +22,19 @@ public static class CatalogFiles
     /// <summary>Cardmarket idGame: 1 = Magic, 6 = Pokemon.</summary>
     public const int CardmarketMagic = 1;
     public const int CardmarketPokemon = 6;
+
+    /// <summary>De Cardmarket-games waarvan de downloader de price guide en de productlijst ophaalt.</summary>
+    public static readonly IReadOnlyList<int> CardmarketGames = [CardmarketMagic, CardmarketPokemon];
+
+    /// <summary>
+    /// Alle bestanden die de downloader beheert, met beide Scryfall-varianten. Andere bestanden in de cache-map,
+    /// zoals ebay-token.json, horen niet bij de catalogus.
+    /// </summary>
+    public static IEnumerable<string> Managed =>
+        CardmarketGames.SelectMany(g => new[] { PriceGuide(g), ProductsSingles(g) })
+            .Append(TcgdexSets)
+            .Append(ScryfallJsonLines)
+            .Append(ScryfallJsonArray);
 }
 
 /// <summary>Downloadt de publieke catalogus- en prijsbestanden naar de cache-map, als ze ontbreken of te oud zijn.</summary>
@@ -48,7 +61,7 @@ public sealed class CatalogDownloader(
         Directory.CreateDirectory(CacheDir);
         var baseUrl = Options.CardmarketBaseUrl.TrimEnd('/');
         var simple = new List<(string File, string Url)>();
-        foreach (var game in new[] { CatalogFiles.CardmarketMagic, CatalogFiles.CardmarketPokemon })
+        foreach (var game in CatalogFiles.CardmarketGames)
         {
             simple.Add((CatalogFiles.PriceGuide(game), $"{baseUrl}/priceGuide/price_guide_{game}.json"));
             simple.Add((CatalogFiles.ProductsSingles(game), $"{baseUrl}/productList/products_singles_{game}.json"));
