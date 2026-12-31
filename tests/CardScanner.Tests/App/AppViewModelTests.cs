@@ -337,21 +337,23 @@ public sealed class AppViewModelTests : IDisposable
     // ---- Scanwachtrij op het toestel ----
 
     [Fact]
-    public void Quick_scan_takes_photos_in_a_row_with_quantity_1_while_claude_works_in_the_background() => UiThread.Run(async () =>
+    public void Quick_scan_takes_photo_then_quantity_in_a_row_while_claude_works_in_the_background() => UiThread.Run(async () =>
     {
         await _app.Factory.LoadCatalogAsync();
         var scan = _app.CreateScan();
         var queue = scan.Queue;
         _app.Photos.PhotosLeft = 2; // daarna annuleert de gebruiker de camera
         _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.Camera);
+        _app.Dialogs.PromptAnswers.Enqueue("1");
+        _app.Dialogs.PromptAnswers.Enqueue("1");
         var callsBefore = _app.Factory.Recognizer.Calls;
 
         await scan.QuickScanCommand.ExecuteAsync(null);
 
-        // Niet gewacht op Claude en geen vraag naar het aantal: beide foto's staan erin met aantal 1.
+        // Foto, aantal, foto, aantal: niet gewacht op Claude, beide foto's staan erin met hun aantal.
         Assert.Equal(["camera", "camera", "camera"], _app.Photos.Calls);
         Assert.Equal([1, 1], queue.Jobs.Select(j => j.Quantity));
-        Assert.Empty(_app.Dialogs.Prompts);
+        Assert.Equal(["Foto 1: aantal", "Foto 2: aantal"], _app.Dialogs.Prompts.Select(p => p.Title));
         Assert.NotEqual(ScanJobStatus.Done, queue.Jobs[1].Status);
         Assert.Empty(_app.Navigation.Visited);
 
@@ -377,6 +379,98 @@ public sealed class AppViewModelTests : IDisposable
         Assert.Empty(queue.Jobs);
         Assert.False(queue.HasJobs);
         Assert.Equal(2, Assert.Single((await _app.Api.GetQueueAsync(null)).Items).Quantity);
+    });
+
+    [Fact]
+    public void Quick_scan_asks_the_quantity_per_photo_and_saves_it_to_the_server_queue() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var scan = _app.CreateScan();
+        var queue = scan.Queue;
+        _app.Photos.PhotosLeft = 5;
+        _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.Gallery);
+        _app.Dialogs.PromptAnswers.Enqueue("4");
+        _app.Dialogs.PromptAnswers.Enqueue("0"); // ongeldig: opnieuw gevraagd
+        _app.Dialogs.PromptAnswers.Enqueue("2");
+        _app.Dialogs.PromptAnswers.Enqueue(null); // "Stoppen" of terugknop: de foto blijft (aantal 1), de camera niet meer open
+
+        await scan.QuickScanCommand.ExecuteAsync(null);
+
+        Assert.Equal(["galerij", "galerij", "galerij"], _app.Photos.Calls);
+        Assert.Equal([4, 2, 1], queue.Jobs.Select(j => j.Quantity));
+        Assert.Equal(["4×", "2×", "1×"], queue.Jobs.Select(j => j.QuantityText));
+        Assert.Equal(["Foto 1: aantal", "Foto 2: aantal", "Foto 2: aantal", "Foto 3: aantal"], _app.Dialogs.Prompts.Select(p => p.Title));
+        Assert.Equal("Vul een aantal in van 1 tot en met 999.", _app.Dialogs.Prompts[2].Message);
+        Assert.Empty(_app.Dialogs.Alerts);
+        Assert.Equal([4, 2, 1], _app.ScanStore.Jobs.Select(j => j.Quantity)); // bewaard op het toestel
+
+        await queue.Idle;
+        await scan.ReviewNextCommand.ExecuteAsync(null);
+        Assert.Equal("4", _app.Editor.QuantityText);
+        await _app.Editor.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(4, Assert.Single((await _app.Api.GetQueueAsync(null)).Items).Quantity);
+    });
+
+    [Fact]
+    public void Cheap_sure_card_waits_for_the_quantity_before_it_goes_into_the_server_queue() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var recognized = _app.Factory.Recognizer.Result;
+        recognized.Condition = Condition.LP; // onder de € 1 en zeker: normaal meteen naar de server
+        recognized.ConditionConfidence = 0.9;
+        var queue = _app.CreateScan().Queue;
+
+        var job = queue.Add(new PhotoFile("/cache/a.jpg", FakePhotos.Jpeg), 1, null);
+        queue.BeginQuantityChange(job); // de vraag naar het aantal staat nog open
+        await queue.Idle;
+
+        Assert.Same(job, Assert.Single(queue.Jobs));
+        Assert.Equal(ScanJobStatus.Done, job.Status);
+        Assert.Empty((await _app.Api.GetQueueAsync(null)).Items);
+
+        Assert.True(await queue.EndQuantityChangeAsync(job, 3));
+        Assert.Empty(queue.Jobs);
+        Assert.Equal(1, queue.AutoQueuedCount);
+        Assert.Equal(3, Assert.Single((await _app.Api.GetQueueAsync(null)).Items).Quantity);
+        Assert.False(await queue.EndQuantityChangeAsync(job, 5)); // staat niet meer in de scanlijst
+    });
+    [Fact]
+    public void Quantity_of_a_scanned_photo_can_be_changed_later() => UiThread.Run(async () =>
+    {
+        await _app.Factory.LoadCatalogAsync();
+        var scan = _app.CreateScan();
+        var queue = scan.Queue;
+        var job = queue.Add(new PhotoFile("/cache/a.jpg", FakePhotos.Jpeg), 1, null);
+
+        // Nog in de wachtrij: via tikken op de foto.
+        _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.ChangeQuantityAction);
+        _app.Dialogs.PromptAnswers.Enqueue("3");
+        await scan.OpenJobCommand.ExecuteAsync(job);
+        Assert.Equal(3, job.Quantity);
+        Assert.Equal("3×", job.QuantityText);
+        Assert.Equal(3, Assert.Single(_app.ScanStore.Jobs).Quantity);
+
+        // Herkend en al open op Resultaat: via het menu (✕); het Resultaat-scherm krijgt het nieuwe aantal.
+        await queue.Idle;
+        await scan.OpenJobCommand.ExecuteAsync(job);
+        Assert.Equal("3", _app.Editor.QuantityText);
+        _app.Editor.QuantityText = "7"; // op Resultaat aangepast, nog niet opgeslagen
+        _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.ChangeQuantityAction);
+        _app.Dialogs.PromptAnswers.Enqueue("5");
+        await scan.RemoveJobCommand.ExecuteAsync(job);
+        Assert.Equal("7", _app.Dialogs.Prompts.Last().Initial); // de vraag begint bij het aantal op Resultaat
+        Assert.Same(job, Assert.Single(queue.Jobs));
+        Assert.Equal(5, job.Quantity);
+        Assert.Equal("5", _app.Editor.QuantityText);
+
+        // Annuleren laat het aantal staan.
+        _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.ChangeQuantityAction);
+        await scan.RemoveJobCommand.ExecuteAsync(job);
+        Assert.Equal(5, job.Quantity);
+
+        await _app.Editor.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(5, Assert.Single((await _app.Api.GetQueueAsync(null)).Items).Quantity);
+        Assert.Empty(queue.Jobs);
     });
 
     [Fact]
@@ -758,7 +852,7 @@ public sealed class AppViewModelTests : IDisposable
 
         await scan.RemoveJobCommand.ExecuteAsync(job); // annuleren
         Assert.Single(scan.Queue.Jobs);
-        Assert.Equal([ScanViewModel.RecognizeAgainAction, ScanViewModel.RemoveJobAction], _app.Dialogs.Choices.Last().Options);
+        Assert.Equal([ScanViewModel.RecognizeAgainAction, ScanViewModel.ChangeQuantityAction, ScanViewModel.RemoveJobAction], _app.Dialogs.Choices.Last().Options);
 
         // Opnieuw herkennen: dezelfde foto, een nieuw resultaat.
         _app.Dialogs.ChooseAnswers.Enqueue(ScanViewModel.RecognizeAgainAction);

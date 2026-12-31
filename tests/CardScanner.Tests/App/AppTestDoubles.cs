@@ -21,7 +21,7 @@ public sealed class FakeDialogs : IDialogService
     public bool ConfirmAnswer { get; set; } = true;
     public Queue<string?> ChooseAnswers { get; } = new();
     public Queue<string?> PromptAnswers { get; } = new();
-    public List<(string Title, string Message)> Prompts { get; } = [];
+    public List<(string Title, string Message, string Initial)> Prompts { get; } = [];
 
     public Task AlertAsync(string title, string message)
     {
@@ -51,7 +51,7 @@ public sealed class FakeDialogs : IDialogService
 
     public Task<string?> PromptNumberAsync(string title, string message, string initialValue, string accept = "OK", string cancel = "Annuleren")
     {
-        Prompts.Add((title, message));
+        Prompts.Add((title, message, initialValue));
         return Task.FromResult(PromptAnswers.Count > 0 ? PromptAnswers.Dequeue() : null);
     }
 

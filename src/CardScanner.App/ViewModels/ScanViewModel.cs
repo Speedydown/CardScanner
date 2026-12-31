@@ -274,9 +274,17 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
     public const string StopAction = "Stoppen";
     public const string BackPromptMessage = "Waardevol en de conditie is onzeker. Pak deze kaart en fotografeer de achterkant.";
 
+    public const string ChangeQuantityAction = "Aantal wijzigen";
+    public const string NextPhotoAccept = "Volgende foto";
+
     /// <summary>
-    /// Foto, foto, foto, ... tot je de camera (of galerij) annuleert. Elke foto gaat meteen de scanwachtrij in met aantal
-    /// 1 (het aantal pas je later aan in de wachtrij); je hoeft niet op Claude te wachten.
+    /// Foto, aantal, foto, aantal, ... Na elke foto vraagt de app het aantal (standaard 1, dus meteen op "Volgende foto"
+    /// voor één exemplaar) en gaat de camera weer open. Claude herkent de foto's op de achtergrond, dus je hoeft niet te
+    /// wachten; de resultaten bekijk je daarna. Stoppen: annuleer de camera of kies "Stoppen" bij het aantal.
+    /// <para>
+    /// De foto staat al in de (bewaarde) scanwachtrij voordat het aantal gevraagd wordt, zodat hij niet kwijt kan raken:
+    /// "Stoppen" of de terugknop bij het aantal houdt hem met aantal 1. Weghalen kan daarna met ✕ in de lijst.
+    /// </para>
     /// </summary>
     [RelayCommand]
     private async Task QuickScanAsync()
@@ -289,10 +297,63 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
         await AddRecoveredPhotosAsync();
         while (await FetchPhotoAsync(source) is { } photo)
         {
-            Queue.Add(photo, 1, SelectedGame?.Value);
+            var job = Queue.Add(photo, 1, SelectedGame?.Value);
+            Queue.BeginQuantityChange(job);
+            var quantity = await AskQuantityAsync($"Foto {job.Number}: aantal", "1", NextPhotoAccept, StopAction);
+            await Queue.EndQuantityChangeAsync(job, quantity);
+            if (quantity is null)
+            {
+                break;
+            }
         }
 
         await AddRecoveredPhotosAsync();
+    }
+
+    /// <summary>Vraagt het aantal (1–999) tot het geldig is; null als de gebruiker annuleert.</summary>
+    private async Task<int?> AskQuantityAsync(string title, string initial, string accept = "OK", string cancel = "Annuleren")
+    {
+        var message = "Hoeveel exemplaren van deze kaart?";
+        while (await _dialogs.PromptNumberAsync(title, message, initial, accept, cancel) is { } text)
+        {
+            if (Formatting.TryParseQuantity(text, out var quantity))
+            {
+                return quantity;
+            }
+
+            initial = "1";
+            message = "Vul een aantal in van 1 tot en met 999.";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Het aantal van een foto in de scanwachtrij aanpassen, ook terwijl hij nog herkend wordt. Staat de kaart open op
+    /// het tabblad Resultaat, dan begint de vraag bij het aantal daar en krijgt dat scherm het nieuwe aantal.
+    /// </summary>
+    private async Task ChangeQuantityAsync(ScanJob job)
+    {
+        var isOpen = _editor.CurrentScanId is { } open && open == job.Result?.ScanId;
+        var current = isOpen && Formatting.TryParseQuantity(_editor.QuantityText, out var edited) ? edited : job.Quantity;
+
+        Queue.BeginQuantityChange(job);
+        var quantity = await AskQuantityAsync($"{job.Title}: aantal", current.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (!await Queue.EndQuantityChangeAsync(job, quantity))
+        {
+            if (quantity is not null)
+            {
+                await _dialogs.AlertAsync("Aantal niet gewijzigd",
+                    "Deze kaart staat niet meer in de scanlijst (opgeslagen, automatisch in de wachtrij gezet of weggehaald). Pas het aantal zo nodig aan op het tabblad Wachtrij.");
+            }
+
+            return;
+        }
+
+        if (quantity is { } q && isOpen)
+        {
+            _editor.QuantityText = q.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
     }
 
     /// <summary>
@@ -384,9 +445,14 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
 
                 break;
             case ScanJobStatus.Waiting or ScanJobStatus.Recognizing:
-                if (await _dialogs.ChooseAsync($"Foto {job.Number}: {job.StatusText}", [RemoveJobAction]) == RemoveJobAction)
+                switch (await _dialogs.ChooseAsync($"Foto {job.Number}: {job.StatusText}", [ChangeQuantityAction, RemoveJobAction]))
                 {
-                    Queue.Remove(job);
+                    case ChangeQuantityAction:
+                        await ChangeQuantityAsync(job);
+                        break;
+                    case RemoveJobAction:
+                        Queue.Remove(job);
+                        break;
                 }
 
                 break;
@@ -414,14 +480,20 @@ public sealed partial class ScanViewModel : ObservableObject, IRecipient<Scanned
             return;
         }
 
-        // Een herkende kaart: weghalen of opnieuw laten herkennen (bv. als de set niet klopt).
+        // Een herkende kaart: weghalen, het aantal aanpassen of opnieuw laten herkennen (bv. als de set niet klopt).
         if (job.Status is ScanJobStatus.Done or ScanJobStatus.NeedsBack)
         {
-            var choice = await _dialogs.ChooseAsync($"{job.Title}", [RecognizeAgainAction, RemoveJobAction]);
+            var choice = await _dialogs.ChooseAsync($"{job.Title}", [RecognizeAgainAction, ChangeQuantityAction, RemoveJobAction]);
             if (choice == RecognizeAgainAction)
             {
                 CloseIfOpen(job);
                 Queue.RecognizeAgain(job);
+                return;
+            }
+
+            if (choice == ChangeQuantityAction)
+            {
+                await ChangeQuantityAsync(job);
                 return;
             }
 

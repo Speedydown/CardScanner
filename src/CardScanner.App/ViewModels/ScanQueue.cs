@@ -37,7 +37,10 @@ public sealed partial class ScanJob(int number, PhotoFile photo, int quantity, G
         OnPropertyChanged(nameof(Photo));
     }
     public PhotoFile? Back { get; internal set; } = back;
-    public int Quantity { get; } = quantity;
+    /// <summary>Het aantal exemplaren; aan te passen zolang de foto in de scanwachtrij staat (<see cref="ScanQueue.EndQuantityChangeAsync"/>).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(QuantityText))]
+    public partial int Quantity { get; internal set; } = quantity;
     public Game? GameHint { get; } = gameHint;
 
     [ObservableProperty]
@@ -59,6 +62,12 @@ public sealed partial class ScanJob(int number, PhotoFile photo, int quantity, G
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusText))]
     public partial int ConnectionRetries { get; internal set; }
+
+    /// <summary>De app vraagt nu het aantal van deze foto (niet bewaard).</summary>
+    internal bool QuantityOpen { get; set; }
+
+    /// <summary>Herkend als goedkoop en zeker terwijl het aantal gevraagd werd: daarna alsnog automatisch in de wachtrij.</summary>
+    internal bool AutoQueueHeld { get; set; }
 
     public bool IsRecognizing => Status == ScanJobStatus.Recognizing;
     public bool IsDone => Status == ScanJobStatus.Done;
@@ -347,6 +356,43 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
         EnsureProcessing();
     }
 
+    /// <summary>
+    /// De app vraagt het aantal van deze foto: tot <see cref="EndQuantityChangeAsync"/> zet de herkenning hem niet
+    /// automatisch in de wachtrij op de server, anders gaat hij erin met het oude aantal.
+    /// </summary>
+    public void BeginQuantityChange(ScanJob job) => job.QuantityOpen = true;
+
+    /// <summary>
+    /// Het aantal is ingevuld (of null: ongewijzigd). Is de kaart intussen herkend als goedkoop en zeker, dan gaat hij nu
+    /// alsnog automatisch in de wachtrij op de server. False als de foto niet meer in de scanwachtrij staat (weggehaald,
+    /// opgeslagen of al automatisch in de wachtrij gezet), dan is het nieuwe aantal niet toegepast.
+    /// </summary>
+    public async Task<bool> EndQuantityChangeAsync(ScanJob job, int? quantity)
+    {
+        job.QuantityOpen = false;
+        if (!Jobs.Contains(job))
+        {
+            return false;
+        }
+
+        if (quantity is >= 1 and <= 999 && job.Quantity != quantity)
+        {
+            job.Quantity = quantity.Value;
+            Changed();
+        }
+
+        if (job.AutoQueueHeld)
+        {
+            job.AutoQueueHeld = false;
+            if (job.Status == ScanJobStatus.Done && job.Result is { } result && await TryAutoQueueAsync(job, result))
+            {
+                Changed();
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>Een foto die om de achterkant vraagt toch zonder achterkant laten bekijken.</summary>
     public void SkipBack(ScanJob job)
     {
@@ -475,6 +521,10 @@ public sealed partial class ScanQueue : ObservableObject, IRecipient<ScannedCard
                     {
                         case ScanDecision.AskForBack:
                             job.Status = ScanJobStatus.NeedsBack;
+                            break;
+                        case ScanDecision.AutoQueue when job.QuantityOpen:
+                            job.AutoQueueHeld = true; // na het invullen van het aantal (EndQuantityChangeAsync)
+                            job.Status = ScanJobStatus.Done;
                             break;
                         case ScanDecision.AutoQueue when Jobs.Contains(job) && await TryAutoQueueAsync(job, result):
                             break; // staat in de wachtrij op de server en is hier weggehaald
