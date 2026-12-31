@@ -15,12 +15,17 @@
 - Knoppen: `[data-testid=upload-form-save-button]` ("Toevoegen"), `[data-testid=upload-form-save-draft-button]`
   ("Opslaan" als concept).
 - Na het typen van de titel kiest Vinted zelf de categorie ("Losse ruilkaarten", pad Hobby's & verzamelen →
-  Ruilkaarten → Losse ruilkaarten) en het merk (`#brand`, "Pokémon"). Controleer dat met `#category`/`#brand`.
+  Ruilkaarten → Losse ruilkaarten) en het merk (`#brand`, "Pokémon" of "Magic: The Gathering"). Controleer dat met `#category`/`#brand`.
 - Staat: eerst `browser.mjs click "#condition"` (opent de lijst), dan `click "[data-testid=condition-N]"`:
-  0 = Nieuw met prijskaartje, 1 = Nieuw zonder prijskaartje, 2 = Heel goed, 3 = Goed (verder scrollen voor
-  meer). Controleer met `document.querySelector('#condition').value`. `click "text=..."` werkt hier niet.
+  6 = Nieuw met prijskaartje, 1 = Nieuw zonder prijskaartje, 2 = Heel goed, 3 = Goed, 4 = Veelgebruikt. Controleer met `document.querySelector('#condition').value`. `click "text=..."` werkt hier niet.
 - Prijs: `type "#price" "38"` (wordt "€ 38,00").
 - Pakket: `click "#package_type_selector_1"` = Klein (grote envelop). Koper betaalt de verzending.
 - Na "Toevoegen" kom je op het eigen profiel (`/member/<id>?promo_shown=true`); de artikel-id staat in de
   link `/items/<id>` op het profiel (even wachten tot hij verschijnt). In CardScanner `externalId: "v<id>"`.
 - Een artikel toont de prijs plus "€ x,xx incl. kopersbescherming"; dat betaalt de koper.
+
+## Valkuilen
+- Hangt elke CDP-aanroep op de Vinted-tab (Runtime.evaluate time-out, ook in een nieuwe tab), dan hangt de
+  renderer van Edge. Herstart de CardmarketBrowser-Edge (msedge-processen met `CardmarketBrowser` in de
+  commandline stoppen, dan `tools/cardmarket-poster/start-edge.ps1 -Url <url>`); logins blijven bewaard.
+  Controleer daarna op het profiel of er geen half geplaatst artikel staat.

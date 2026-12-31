@@ -50,8 +50,8 @@ Noemt Teake andere getallen, gebruik die.
 4. **Aanvullen**, maximaal 5 per keer en nooit boven het doelaantal; regels voor foto's, titel, beschrijving,
    foil/holo-controle en prijs zoals in de marktplaats-skill. Vinted-specifiek:
    - Formulier: `https://www.vinted.nl/items/new` (zie `notes.md` voor velden en categorie).
-   - **Staat**: kies bij "Staat" de passende waarde (MT/NM → "Nieuw zonder prijskaartje" of "Zeer goed",
-     EX → "Zeer goed", GD/LP → "Goed", PL/PO → "Redelijk"). Noem de Cardmarket-conditie ook in de beschrijving.
+   - **Staat**: kies bij "Staat" de passende waarde (MT/NM → "Nieuw zonder prijskaartje" of "Heel goed",
+     EX → "Heel goed", GD/LP → "Goed", PL/PO → "Veelgebruikt"). Noem de Cardmarket-conditie ook in de beschrijving.
    - **Pakketgrootte**: "Klein" (een kaart in een envelop/doosje).
    - **Prijs**: de prijs van het item naar boven afgerond op hele euro's.
    - Plaats met "Toevoegen", lees de artikel-id uit de url en doe meteen `POST /api/listings` met
