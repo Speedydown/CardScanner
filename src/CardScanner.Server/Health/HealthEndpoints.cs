@@ -68,13 +68,10 @@ public static class HealthEndpoints
     /// <summary>Het oudste catalogusbestand bepaalt hoe actueel de catalogus is; null als er nog niets gedownload is.</summary>
     private static DateTimeOffset? OldestCacheFile(string cacheDir)
     {
-        if (!Directory.Exists(cacheDir))
-        {
-            return null;
-        }
-
-        var times = Directory.EnumerateFiles(cacheDir)
-            .Where(f => f.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".gz", StringComparison.OrdinalIgnoreCase))
+        // Alleen de bestanden van de downloader: ebay-token.json e.d. in dezelfde map tellen niet mee.
+        var times = CatalogFiles.Managed
+            .Select(name => Path.Combine(cacheDir, name))
+            .Where(File.Exists)
             .Select(f => new DateTimeOffset(File.GetLastWriteTimeUtc(f), TimeSpan.Zero))
             .ToList();
         return times.Count == 0 ? null : times.Min();
