@@ -25,8 +25,7 @@ Noemt Teake andere getallen ("vul aan tot 15", "vanaf 25 euro"), gebruik die.
 
 ## Hulpmiddelen
 
-- 
-ode .claude/skills/marktplaats/browser.mjs <commando>` (vanuit de repo-root), bedient één Marktplaats-tab in de
+- `node .claude/skills/marktplaats/browser.mjs <commando>` (vanuit de repo-root), bedient één Marktplaats-tab in de
   Edge op poort 9334: `open <url>`, `text [max]`, `eval <js>`, `upload <selector> <bestanden>`, `shot <png>`, `url`,
   `download </api/photos/...> <bestand>`. Draait Edge niet: `tools/cardmarket-poster/start-edge.ps1`.
 - `tools/Invoke-CardScannerApi.ps1 <pad> [-Method] [-Body] [-OutFile]`: roept de server-API aan, thuis rechtstreeks en
@@ -40,8 +39,7 @@ ode .claude/skills/marktplaats/browser.mjs <commando>` (vanuit de repo-root), be
   - `DELETE /api/listings/Marktplaats/{itemId}`: advertentie is weg.
   - `POST /api/queue/{itemId}/sold` `{quantity:1, price, channel:"Marktplaats", externalRef:"m123…"}`: verkocht via
     Marktplaats. De server haalt de kaart dan zelf van CardTrader en eBay en zet een taak klaar voor Cardmarket.
-- 
-otes.md` in deze map: wat je over de pagina's van Marktplaats geleerd hebt (urls, knoppen, selectors,
+- `notes.md` in deze map: wat je over de pagina's van Marktplaats geleerd hebt (urls, knoppen, selectors,
   valkuilen). **Lees het eerst** en vul het aan als iets anders bleek te werken.
 
 > **Afboeken altijd via de listing-rij:** gebruik het `queueItemId` uit `GET /api/listings` voor die advertentie, nooit een item dat je op kaartnaam vindt (er kan een tweede exemplaar gescand zijn dat nog te koop is). Geen listing-rij meer = al geboekt. 409 "al geboekt op item ..." = klaar.
@@ -106,8 +104,7 @@ De pagina's van Marktplaats veranderen af en toe. Werk daarom op zicht:
 - Foto's: `browser.mjs upload "input[type=file]" foto1.jpg foto2.jpg`.
 - Controleer vóór het plaatsen met `text` of `shot` wat er staat. Bij twijfel liever stoppen en het melden dan een
   verkeerde advertentie plaatsen.
-- Schrijf wat werkte (url van het plaatsformulier, namen van velden, knoppen) in 
-otes.md`. Geen persoonlijke
+- Schrijf wat werkte (url van het plaatsformulier, namen van velden, knoppen) in `notes.md`. Geen persoonlijke
   gegevens of wachtwoorden in dat bestand: de repo is openbaar.
 
 ## Berichten beantwoorden (alleen informatie, geen afspraken)
