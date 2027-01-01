@@ -14,6 +14,7 @@ public class CardScannerDbContext(DbContextOptions<CardScannerDbContext> options
     public DbSet<CardmarketOrder> CardmarketOrders => Set<CardmarketOrder>();
     public DbSet<Listing> Listings => Set<Listing>();
     public DbSet<CardmarketTask> CardmarketTasks => Set<CardmarketTask>();
+    public DbSet<Conversation> Conversations => Set<Conversation>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -125,6 +126,22 @@ public class CardScannerDbContext(DbContextOptions<CardScannerDbContext> options
             e.HasOne(x => x.QueueItem).WithMany().HasForeignKey(x => x.QueueItemId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.QueueItemId, x.Channel }).IsUnique();
             e.HasIndex(x => new { x.Channel, x.ExternalId });
+        });
+
+        modelBuilder.Entity<Conversation>(e =>
+        {
+            e.ToTable("Conversations");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Channel).HasMaxLength(32).IsRequired();
+            e.Property(x => x.ExternalId).HasMaxLength(128).IsRequired();
+            e.Property(x => x.Counterpart).HasMaxLength(100);
+            e.Property(x => x.ListingExternalId).HasMaxLength(64);
+            e.Property(x => x.LastSender).HasMaxLength(16).IsRequired();
+            e.Property(x => x.LastMessageFingerprint).HasMaxLength(64).IsRequired();
+            e.Property(x => x.LastMessageExcerpt).HasMaxLength(300);
+            e.Property(x => x.Status).HasMaxLength(16).IsRequired();
+            e.Property(x => x.Note).HasMaxLength(1000);
+            e.HasIndex(x => new { x.Channel, x.ExternalId }).IsUnique();
         });
     }
 }

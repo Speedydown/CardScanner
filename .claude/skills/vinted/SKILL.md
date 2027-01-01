@@ -60,6 +60,8 @@ Noemt Teake andere getallen, gebruik die.
      verder als hij akkoord is.
 5. **Berichten**: zelfde regels als bij Marktplaats ("Berichten beantwoorden"): alleen informatie, altijd als Teake
    in de ik-vorm, kort en met witregels, niets reserveren, geen afspraken.
+   Gebruik het gespreksgeheugen van de server (`/api/conversations/check` en `PUT /api/conversations/Vinted/{id}`,
+   zie de marktplaats-skill): afgehandelde gesprekken en biedingen niet opnieuw openen of melden.
    **Biedingen** (knop "Bod" van Vinted, met Accepteren/Afwijzen): Teake heeft afgesproken dat je een bod
    automatisch accepteert als het verschil klein is:
    - Waarde = de price van het item in CardScanner (GET /api/queue/{id}); bij een bundel de som van de items.

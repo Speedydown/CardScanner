@@ -136,3 +136,38 @@ public enum CardmarketTaskStatus
     /// <summary>Niet meer nodig (de voorraad is weer gelijk aan Cardmarket).</summary>
     Cancelled,
 }
+
+/// <summary>
+/// Een gesprek met een koper op een platform zonder API (Marktplaats, Vinted, eBay-berichten), zodat de agent weet wat
+/// hij al gezien en afgehandeld heeft. <see cref="LastMessageFingerprint"/> is een hash van afzender + tekst van het
+/// laatste bericht: is die bij de volgende ronde gelijk, dan is er niets nieuws en hoeft de agent niets te doen of te
+/// melden.
+/// </summary>
+public class Conversation
+{
+    public int Id { get; set; }
+    public string Channel { get; set; } = "";
+
+    /// <summary>Het gesprek-id op het platform (uit de url).</summary>
+    public string ExternalId { get; set; } = "";
+
+    public string? Counterpart { get; set; }
+
+    /// <summary>Het advertentienummer waar het gesprek over gaat (bv. "m2481501511" of "v11385933851").</summary>
+    public string? ListingExternalId { get; set; }
+
+    /// <summary>"Buyer" of "Me": wie schreef het laatste bericht.</summary>
+    public string LastSender { get; set; } = "";
+
+    public string LastMessageFingerprint { get; set; } = "";
+
+    /// <summary>Begin van het laatste bericht (max. 300 tekens), om het te herkennen.</summary>
+    public string? LastMessageExcerpt { get; set; }
+
+    /// <summary>Wat er met het laatste bericht gedaan is: Answered, Reported, Accepted, Ignored of Closed.</summary>
+    public string Status { get; set; } = "";
+
+    public string? Note { get; set; }
+    public DateTime FirstSeenAt { get; set; }
+    public DateTime HandledAt { get; set; }
+}

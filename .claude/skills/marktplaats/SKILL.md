@@ -105,6 +105,11 @@ De pagina's van Marktplaats veranderen af en toe. Werk daarom op zicht:
 Teake wil dat vragen van kopers snel een antwoord krijgen, maar afspraken maakt hij zelf. De AWM-agent
 "CardScanner: eBay en Marktplaats bijhouden" doet dit elke 2 uur; op verzoek kan het ook los.
 
+0. **Geheugen**: de server onthoudt per platform welke gesprekken al afgehandeld zijn. Stuur de gesprekken uit de
+   inbox (id uit de url, `lastSender` Buyer/Me, tekst van het laatste bericht of bod) naar
+   `POST /api/conversations/check` `{channel, conversations:[...]}`; `Unchanged` sla je over en noem je niet.
+   Na afhandelen: `PUT /api/conversations/{channel}/{id}` `{counterpart, listingExternalId, lastSender, lastMessage,
+   status: Answered|Reported|Accepted|Ignored|Closed, note}` met het laatste bericht ná jouw actie.
 1. Open `https://www.marktplaats.nl/messages` en neem alleen gesprekken waarvan het **laatste bericht van de koper**
    is (niet van Teake) en dat nieuw is sinds de vorige keer. Lees het hele gesprek, inclusief wat Teake al schreef.
 2. **Wel beantwoorden, met feiten uit CardScanner** (`GET /api/listings?channel=Marktplaats` geeft per advertentie

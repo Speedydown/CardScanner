@@ -2,6 +2,7 @@ using CardScanner.Core;
 using CardScanner.Server.CardTrader;
 using CardScanner.Server.Catalog;
 using CardScanner.Server.Configuration;
+using CardScanner.Server.Conversations;
 using CardScanner.Server.Data;
 using CardScanner.Server.Ebay;
 using CardScanner.Server.Health;
@@ -79,6 +80,7 @@ app.MapCardmarketTaskEndpoints();
 app.MapCardTraderEndpoints();
 app.MapEbayEndpoints();
 app.MapManualListingEndpoints();
+app.MapConversationEndpoints();
 
 app.Run();
 
