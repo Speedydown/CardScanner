@@ -25,7 +25,8 @@ Noemt Teake andere getallen ("vul aan tot 15", "vanaf 25 euro"), gebruik die.
 
 ## Hulpmiddelen
 
-- `node .claude/skills/marktplaats/browser.mjs <commando>` (vanuit de repo-root), bedient één Marktplaats-tab in de
+- 
+ode .claude/skills/marktplaats/browser.mjs <commando>` (vanuit de repo-root), bedient één Marktplaats-tab in de
   Edge op poort 9334: `open <url>`, `text [max]`, `eval <js>`, `upload <selector> <bestanden>`, `shot <png>`, `url`,
   `download </api/photos/...> <bestand>`. Draait Edge niet: `tools/cardmarket-poster/start-edge.ps1`.
 - `tools/Invoke-CardScannerApi.ps1 <pad> [-Method] [-Body] [-OutFile]`: roept de server-API aan, thuis rechtstreeks en
@@ -39,7 +40,8 @@ Noemt Teake andere getallen ("vul aan tot 15", "vanaf 25 euro"), gebruik die.
   - `DELETE /api/listings/Marktplaats/{itemId}`: advertentie is weg.
   - `POST /api/queue/{itemId}/sold` `{quantity:1, price, channel:"Marktplaats", externalRef:"m123…"}`: verkocht via
     Marktplaats. De server haalt de kaart dan zelf van CardTrader en eBay en zet een taak klaar voor Cardmarket.
-- `notes.md` in deze map: wat je over de pagina's van Marktplaats geleerd hebt (urls, knoppen, selectors,
+- 
+otes.md` in deze map: wat je over de pagina's van Marktplaats geleerd hebt (urls, knoppen, selectors,
   valkuilen). **Lees het eerst** en vul het aan als iets anders bleek te werken.
 
 > **Afboeken altijd via de listing-rij:** gebruik het `queueItemId` uit `GET /api/listings` voor die advertentie, nooit een item dat je op kaartnaam vindt (er kan een tweede exemplaar gescand zijn dat nog te koop is). Geen listing-rij meer = al geboekt. 409 "al geboekt op item ..." = klaar.
@@ -63,7 +65,10 @@ Noemt Teake andere getallen ("vul aan tot 15", "vanaf 25 euro"), gebruik die.
      met de prijs als hij die weet). Bevestigd: `POST /api/queue/{itemId}/sold` met channel `Marktplaats`, daarna
      `DELETE /api/listings/...`. Niet verkocht maar verlopen: verwijder het record, dan komt de kaart later opnieuw
      in aanmerking.
-   - Staat een advertentie op **Gereserveerd** of **Verkocht** en is die kaart in CardScanner al `Sold` (ook als er geen`n     listing-rij meer is; vergelijk naam, set en nummer met `GET /api/queue?status=Sold`): verwijder de advertentie op`n     Marktplaats, zodat er geen gereserveerde advertenties blijven hangen.`n   - Andere advertenties die CardScanner niet kent zijn van Teake zelf: niet aankomen.
+   - Staat een advertentie op **Gereserveerd** of **Verkocht** en is die kaart in CardScanner al `Sold` (ook als er geen
+     listing-rij meer is; vergelijk naam, set en nummer met `GET /api/queue?status=Sold`): verwijder de advertentie op
+     Marktplaats, zodat er geen gereserveerde advertenties blijven hangen.
+   - Andere advertenties die CardScanner niet kent zijn van Teake zelf: niet aankomen.
 4. **Aanvullen**: aantal = actieve advertenties die CardScanner kent. Te kort, haal dan kandidaten op en plaats er
    maximaal 5 (en nooit boven het doelaantal):
    - **Foto's**: de eigen scans (`photos`, voor- en achterkant) downloaden naar de scratchpad en uploaden. Zonder
@@ -101,7 +106,8 @@ De pagina's van Marktplaats veranderen af en toe. Werk daarom op zicht:
 - Foto's: `browser.mjs upload "input[type=file]" foto1.jpg foto2.jpg`.
 - Controleer vóór het plaatsen met `text` of `shot` wat er staat. Bij twijfel liever stoppen en het melden dan een
   verkeerde advertentie plaatsen.
-- Schrijf wat werkte (url van het plaatsformulier, namen van velden, knoppen) in `notes.md`. Geen persoonlijke
+- Schrijf wat werkte (url van het plaatsformulier, namen van velden, knoppen) in 
+otes.md`. Geen persoonlijke
   gegevens of wachtwoorden in dat bestand: de repo is openbaar.
 
 ## Berichten beantwoorden (alleen informatie, geen afspraken)
