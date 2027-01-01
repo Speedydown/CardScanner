@@ -42,6 +42,8 @@ Noemt Teake andere getallen ("vul aan tot 15", "vanaf 25 euro"), gebruik die.
 - `notes.md` in deze map: wat je over de pagina's van Marktplaats geleerd hebt (urls, knoppen, selectors,
   valkuilen). **Lees het eerst** en vul het aan als iets anders bleek te werken.
 
+> **Afboeken altijd via de listing-rij:** gebruik het `queueItemId` uit `GET /api/listings` voor die advertentie, nooit een item dat je op kaartnaam vindt (er kan een tweede exemplaar gescand zijn dat nog te koop is). Geen listing-rij meer = al geboekt. 409 "al geboekt op item ..." = klaar.
+
 ## Werkwijze
 
 1. **Ingelogd?** `browser.mjs open https://www.marktplaats.nl/my-account/sell/index.html`. Kom je op

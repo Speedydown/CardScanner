@@ -34,6 +34,8 @@ Noemt Teake andere getallen, gebruik die.
   `POST /api/queue/{itemId}/sold {quantity:1, price, channel:"Vinted", externalRef}`.
 - `notes.md` in deze map: wat je over de pagina's van Vinted geleerd hebt. **Lees het eerst** en vul het aan.
 
+> **Afboeken altijd via de listing-rij:** gebruik het `queueItemId` uit `GET /api/listings` voor die advertentie, nooit een item dat je op kaartnaam vindt (er kan een tweede exemplaar gescand zijn dat nog te koop is). Geen listing-rij meer = al geboekt. 409 "al geboekt op item ..." = klaar.
+
 ## Werkwijze
 
 1. **Ingelogd?** Open `https://www.vinted.nl/member/items` (of het profiel via het menu). Niet ingelogd: de

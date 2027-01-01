@@ -1,4 +1,4 @@
-using CardScanner.Core;
+﻿using CardScanner.Core;
 using CardScanner.Server.Api;
 
 namespace CardScanner.Server.Queue;
@@ -89,6 +89,12 @@ public static class QueueEndpoints
         // De verkoopgeschiedenis, nieuwste eerst; ?from=2026-12-01 voor een periode.
         app.MapGet("/api/sales", async (DateTime? from, QueueService queue, CancellationToken ct) =>
             Results.Ok(await queue.ListSalesAsync(from?.ToUniversalTime(), ct)));
+
+        // EÃ©n verkoop terugdraaien: het exemplaar komt terug in de voorraad.
+        app.MapDelete("/api/sales/{saleId:int}", async (int saleId, QueueService queue, CancellationToken ct) =>
+            await queue.RevertSaleAsync(saleId, ct) is { } item
+                ? Results.Ok(QueueService.ToDto(item))
+                : Results.Problem($"Verkoop {saleId} bestaat niet.", statusCode: StatusCodes.Status404NotFound));
 
         return app;
     }

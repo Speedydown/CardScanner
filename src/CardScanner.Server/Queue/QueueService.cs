@@ -71,6 +71,20 @@ public sealed class QueueService(CardScannerDbContext db, TimeProvider timeProvi
             return QueueOutcome.Ok(item); // al gemeld
         }
 
+        // Dezelfde verkoop (kanaal + ExternalRef) hoort bij één item. Een tweede exemplaar van dezelfde kaart (een nieuwe
+        // scan) mag er niet alsnog mee afgeboekt worden.
+        if (externalRef is not null)
+        {
+            var otherItemId = await db.Sales
+                .Where(s => s.QueueItemId != id && s.Channel == channel && s.ExternalRef == externalRef)
+                .Select(s => (int?)s.QueueItemId)
+                .FirstOrDefaultAsync(ct);
+            if (otherItemId is { } other)
+            {
+                return QueueOutcome.Conflict(item, $"Deze verkoop ({channel} {externalRef}) is al geboekt op item {other}.");
+            }
+        }
+
         if (item.Status == QueueStatus.Sold)
         {
             return QueueOutcome.Conflict(item, $"Item {id} is al verkocht.");
@@ -147,6 +161,36 @@ public sealed class QueueService(CardScannerDbContext db, TimeProvider timeProvi
         }
 
         return sales.Count;
+    }
+
+    /// <summary>
+    /// Draait één verkoop terug (bv. een verkoop die per ongeluk op het verkeerde item geboekt is): het exemplaar komt
+    /// terug in de voorraad. Geeft het item, of null als de verkoop niet bestaat.
+    /// </summary>
+    public async Task<QueueItem?> RevertSaleAsync(int saleId, CancellationToken ct)
+    {
+        var sale = await db.Sales.Include(s => s.QueueItem).FirstOrDefaultAsync(s => s.Id == saleId, ct);
+        if (sale?.QueueItem is not { } item)
+        {
+            return null;
+        }
+
+        if (item.Status == QueueStatus.Sold)
+        {
+            item.Status = item.PostedAt is null ? QueueStatus.Queued : QueueStatus.Posted;
+            item.Quantity = sale.Quantity;
+            item.SoldAt = null;
+            item.SoldVia = null;
+        }
+        else
+        {
+            item.Quantity += sale.Quantity;
+        }
+
+        db.Sales.Remove(sale);
+        await db.SaveChangesAsync(ct);
+        await NotifyChangedAsync(item.Id, ct);
+        return item;
     }
 
     private async Task NotifyChangedAsync(int id, CancellationToken ct)

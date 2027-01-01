@@ -257,6 +257,30 @@ public sealed class QueueApiTests : IDisposable
     }
 
     [Fact]
+    public async Task The_same_sale_cannot_be_booked_on_a_second_copy_and_a_single_sale_can_be_reverted()
+    {
+        var first = (await Read<QueueAddResult>(await _client.PostAsJsonAsync("/api/queue", Bolt(), CardScannerJson.Options))).Item;
+        var sale = new QueueSaleRequest { Quantity = 1, Price = 23m, Channel = "Vinted", ExternalRef = "11388055304" };
+        Assert.Equal(QueueStatus.Sold, (await Read<QueueItemDto>(await _client.PostAsJsonAsync($"/api/queue/{first.Id}/sold", sale, CardScannerJson.Options))).Status);
+
+        // Later een tweede exemplaar gescand: een nieuw item (het eerste is al verkocht).
+        var second = (await Read<QueueAddResult>(await _client.PostAsJsonAsync("/api/queue", Bolt(), CardScannerJson.Options))).Item;
+        Assert.NotEqual(first.Id, second.Id);
+
+        // Dezelfde Vinted-verkoop nog eens op de tweede scan: 409, die blijft in de voorraad.
+        var dup = await _client.PostAsJsonAsync($"/api/queue/{second.Id}/sold", sale, CardScannerJson.Options);
+        Assert.Equal(HttpStatusCode.Conflict, dup.StatusCode);
+        Assert.Equal(QueueStatus.Queued, (await _client.GetFromJsonAsync<QueueItemDto>($"/api/queue/{second.Id}", CardScannerJson.Options))!.Status);
+
+        // EÃ©n verkoop terugdraaien: het item staat weer in de wachtrij.
+        var sales = await _client.GetFromJsonAsync<List<SaleDto>>("/api/sales", CardScannerJson.Options);
+        var reverted = await Read<QueueItemDto>(await _client.DeleteAsync($"/api/sales/{sales!.Single().Id}"));
+        Assert.Equal(QueueStatus.Queued, reverted.Status);
+        Assert.Null(reverted.SoldAt);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.DeleteAsync($"/api/sales/{sales.Single().Id}")).StatusCode);
+    }
+
+    [Fact]
     public async Task A_sale_with_an_invalid_quantity_is_rejected()
     {
         var item = (await Read<QueueAddResult>(await _client.PostAsJsonAsync("/api/queue", Bolt(), CardScannerJson.Options))).Item;
