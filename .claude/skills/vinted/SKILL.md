@@ -62,6 +62,10 @@ Noemt Teake andere getallen, gebruik die.
      verder als hij akkoord is.
 5. **Berichten**: zelfde regels als bij Marktplaats ("Berichten beantwoorden"): alleen informatie, altijd als Teake
    in de ik-vorm, kort en met witregels, niets reserveren, geen afspraken.
+   **Taal van de koper**: Vinted vertaalt berichten automatisch naar het Nederlands, dus kijk naar het land in de chat
+   ("Hey, ik ben <naam>" met daaronder het land). Nederland/België (Vlaams): Nederlands. Frankrijk/Wallonië: Frans.
+   Duitsland/Oostenrijk: Duits. Spanje: Spaans, Italië: Italiaans. Anders Engels. Dat geldt ook voor de korte zin bij een
+   afgewezen bod of tegenbod.
    Gebruik het gespreksgeheugen van de server (`/api/conversations/check` en `PUT /api/conversations/Vinted/{id}`,
    zie de marktplaats-skill): afgehandelde gesprekken en biedingen niet opnieuw openen of melden.
    **Biedingen** (knop "Bod" van Vinted, met Accepteren/Afwijzen): Teake heeft afgesproken dat je een bod
