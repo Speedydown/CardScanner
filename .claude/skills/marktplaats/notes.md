@@ -68,3 +68,6 @@ Openbare repo: geen persoonlijke gegevens (naam, e-mail, postcode, adres) of wac
   `POST /api/listings` met de nieuwe prijs.
 - Vanuit PowerShell verdwijnen dubbele aanhalingstekens in argumenten voor node: gebruik selectors zonder quotes, bijv. `browser.mjs type '[aria-label^=Schrijf]' "<tekst>"` en `browser.mjs click 'button[aria-label=Sturen]'`.
 - eBay-berichten zonder browser: Trading API `GetMyMessages` (header `X-EBAY-API-IAF-TOKEN` met het OAuth-toegangstoken, SITEID 146) werkt met het token van de server.
+
+- Verwijderen op `Mijn advertenties`: per advertentie een checkbox `#select-ad-m<nummer>` (klik het bijbehorende label), dan de knop `Verwijder` bovenaan en in de dialoog `Verwijderen`. Er volgt geen vraag naar de reden, wel een melding "Goed bezig, wereldveranderaar!".
+- `browser.mjs eval`: bevat de code het woord `return`, dan wordt die als functiebody uitgevoerd; zet `return` dan op het hoogste niveau (een IIFE met return erin geeft `undefined`).

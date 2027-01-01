@@ -63,7 +63,7 @@ Noemt Teake andere getallen ("vul aan tot 15", "vanaf 25 euro"), gebruik die.
      met de prijs als hij die weet). Bevestigd: `POST /api/queue/{itemId}/sold` met channel `Marktplaats`, daarna
      `DELETE /api/listings/...`. Niet verkocht maar verlopen: verwijder het record, dan komt de kaart later opnieuw
      in aanmerking.
-   - Advertenties die CardScanner niet kent zijn van Teake zelf: niet aankomen.
+   - Staat een advertentie op **Gereserveerd** of **Verkocht** en is die kaart in CardScanner al `Sold` (ook als er geen`n     listing-rij meer is; vergelijk naam, set en nummer met `GET /api/queue?status=Sold`): verwijder de advertentie op`n     Marktplaats, zodat er geen gereserveerde advertenties blijven hangen.`n   - Andere advertenties die CardScanner niet kent zijn van Teake zelf: niet aankomen.
 4. **Aanvullen**: aantal = actieve advertenties die CardScanner kent. Te kort, haal dan kandidaten op en plaats er
    maximaal 5 (en nooit boven het doelaantal):
    - **Foto's**: de eigen scans (`photos`, voor- en achterkant) downloaden naar de scratchpad en uploaden. Zonder
