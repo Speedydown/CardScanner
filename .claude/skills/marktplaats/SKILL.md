@@ -28,6 +28,8 @@ Noemt Teake andere getallen ("vul aan tot 15", "vanaf 25 euro"), gebruik die.
 - `node .claude/skills/marktplaats/browser.mjs <commando>` (vanuit de repo-root), bedient één Marktplaats-tab in de
   Edge op poort 9334: `open <url>`, `text [max]`, `eval <js>`, `upload <selector> <bestanden>`, `shot <png>`, `url`,
   `download </api/photos/...> <bestand>`. Draait Edge niet: `tools/cardmarket-poster/start-edge.ps1`.
+- `tools/Invoke-CardScannerApi.ps1 <pad> [-Method] [-Body] [-OutFile]`: roept de server-API aan, thuis rechtstreeks en
+  onderweg (buiten het LAN) automatisch via FreedClaude. Gebruik dit voor alle calls hieronder (en `-OutFile` voor foto's).
 - Server-API (geen login nodig, alleen vanaf het LAN):
   - `GET /api/listings?channel=Marktplaats`: wat volgens CardScanner op Marktplaats staat. `available: false`
     betekent: de kaart is verkocht of weg, de advertentie moet eraf.
