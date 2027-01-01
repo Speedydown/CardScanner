@@ -68,13 +68,13 @@ Noemt Teake andere getallen, gebruik die.
    automatisch accepteert als het verschil klein is:
    - Waarde = de price van het item in CardScanner (GET /api/queue/{id}); bij een bundel de som van de items.
      Zoek het item via de Vinted-artikel-id in GET /api/listings?channel=Vinted (externalId: "v<id>").
-   - **Accepteren** als od >= waarde - min(20% van de waarde, €5). Voorbeelden: waarde €13 → vanaf €10,40;
-     waarde €38 → vanaf €33. Alleen als elk item nog beschikbaar is (vailable: true, status niet Sold).
+   - **Accepteren** als `bod >= waarde - min(10% van de waarde, €5)`. Voorbeelden: waarde €13 → vanaf €11,70;
+     waarde €30 → vanaf €27; waarde €60 → vanaf €55. Alleen als elk item nog beschikbaar is (`available: true`, status niet Sold).
    - Lager bod: niet accepteren, niet afwijzen en geen tegenbod; laten staan en aan Teake melden met bod, waarde
      en de grens.
    - Na accepteren betaalt de koper via Vinted. Staat er "Verkocht (verzend deze bestelling uiterlijk ...)": boek af
      met POST /api/queue/{id}/sold (channel Vinted, prijs = bod, bij een bundel naar verhouding verdeeld,
-     externalRef <id>), dan DELETE /api/listings/Vinted/{itemId} (ook als er nog een exemplaar over is, het
+     externalRef = de artikel-id `<id>`), dan DELETE /api/listings/Vinted/{itemId} (ook als er nog een exemplaar over is, het
      Vinted-artikel is dan weg), en meld Teake de verzenddatum.
 6. **Rapport**: kort, in het Nederlands: hoeveel artikelen er stonden, wat er is weggehaald, wat is afgeboekt, wat
    er nieuw staat (met links) en wat niet lukte.
