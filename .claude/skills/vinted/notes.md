@@ -29,3 +29,8 @@
   renderer van Edge. Herstart de CardmarketBrowser-Edge (msedge-processen met `CardmarketBrowser` in de
   commandline stoppen, dan `tools/cardmarket-poster/start-edge.ps1 -Url <url>`); logins blijven bewaard.
   Controleer daarna op het profiel of er geen half geplaatst artikel staat.
+
+## Biedingen in de chat
+- Knoppen: `[data-testid=offer-message-accept-button]` (Accepteren), `[data-testid=offer-message-decline-button]` (Afwijzen, zonder bevestiging; status wordt "Geweigerd", `[data-testid=offer-status-title]`) en `[data-testid=counter-offer-button]` ("Een bod doen" = tegenbod).
+- Bericht: `type '[data-testid=composer--input]' "<tekst>"` en dan `click 'button[aria-label=Bericht\ sturen]'`. Daarna is het invoerveld leeg.
+- Prijzen in het bod: `[data-testid=offer-request-current-price-label]` (bod) en `offer-request-original-price-label` (vraagprijs).

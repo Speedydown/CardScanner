@@ -70,8 +70,17 @@ Noemt Teake andere getallen, gebruik die.
      Zoek het item via de Vinted-artikel-id in GET /api/listings?channel=Vinted (externalId: "v<id>").
    - **Accepteren** als `bod >= waarde - min(10% van de waarde, €5)`. Voorbeelden: waarde €13 → vanaf €11,70;
      waarde €30 → vanaf €27; waarde €60 → vanaf €55. Alleen als elk item nog beschikbaar is (`available: true`, status niet Sold).
-   - Lager bod: niet accepteren, niet afwijzen en geen tegenbod; laten staan en aan Teake melden met bod, waarde
-     en de grens.
+   - **Lager bod: vriendelijk afwijzen en een tegenbod doen.** Tegenbod = de grens naar boven afgerond op hele euro's,
+     maar nooit boven de vraagprijs (waarde €30 → tegenbod €28; waarde €13 → €12). Knoppen in de chat: "Afwijzen" /
+     "Tegenbod" / "Accepteren" (werkt het anders, schrijf het in `notes.md`). Stuur erbij één korte zin als Teake, bijv.
+     "Dank voor je bod! Voor € 28 is hij van jou." Is de kaart al gereserveerd voor een ander (geaccepteerd bod, nog
+     niet betaald): alleen vriendelijk afwijzen met "Hij is op dit moment gereserveerd, sorry!", geen tegenbod.
+     Accepteert de koper het tegenbod, dan geldt alles van "Na accepteren" hieronder.
+   - **Na accepteren: reserveren op de andere platforms.** Zet de kaart op Marktplaats op gereserveerd (knop
+     "Reserveer" bij de advertentie in Mijn advertenties) en zet in het gesprek (`PUT /api/conversations`) status
+     `Accepted` met in `note` "gereserveerd op MP m<nummer>". Betaalt de koper niet binnen 2 dagen (of trekt hij zich
+     terug): op Marktplaats "Maak beschikbaar", status `Closed`, en meld het aan Teake. eBay en CardTrader kennen geen
+     reservering; die blijven staan (verkoopt hij daar eerder, meld het dan meteen).
    - Na accepteren betaalt de koper via Vinted. Staat er "Verkocht (verzend deze bestelling uiterlijk ...)": boek af
      met POST /api/queue/{id}/sold (channel Vinted, prijs = bod, bij een bundel naar verhouding verdeeld,
      externalRef = de artikel-id `<id>`), dan DELETE /api/listings/Vinted/{itemId} (ook als er nog een exemplaar over is, het
