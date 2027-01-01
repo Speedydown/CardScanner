@@ -63,9 +63,12 @@ Noemt Teake andere getallen ("vul aan tot 15", "vanaf 25 euro"), gebruik die.
      met de prijs als hij die weet). Bevestigd: `POST /api/queue/{itemId}/sold` met channel `Marktplaats`, daarna
      `DELETE /api/listings/...`. Niet verkocht maar verlopen: verwijder het record, dan komt de kaart later opnieuw
      in aanmerking.
-   - Staat een advertentie op **Gereserveerd** of **Verkocht** en is die kaart in CardScanner al `Sold` (ook als er geen
-     listing-rij meer is; vergelijk naam, set en nummer met `GET /api/queue?status=Sold`): verwijder de advertentie op
-     Marktplaats, zodat er geen gereserveerde advertenties blijven hangen.
+   - Advertentie van een kaart die in CardScanner al `Sold` is via Marktplaats (ook zonder listing-rij; vergelijk naam, set
+     en nummer met `GET /api/queue?status=Sold` en de verkoop in `GET /api/sales`):
+     - **Gereserveerd**: laten staan, een reservering kan nog teruggedraaid worden. Is de verkoop ouder dan 7 dagen,
+       verwijder de advertentie dan. **Verkocht**: meteen verwijderen.
+     - Weer **actief** (Teake klikte "Maak beschikbaar"): de koop ging niet door. `DELETE /api/sales/{saleId}` voor die
+       verkoop, listing terugzetten met `POST /api/listings` en melden. De kaart komt dan vanzelf terug op eBay/CardTrader.
    - Andere advertenties die CardScanner niet kent zijn van Teake zelf: niet aankomen.
 4. **Aanvullen**: aantal = actieve advertenties die CardScanner kent. Te kort, haal dan kandidaten op en plaats er
    maximaal 5 (en nooit boven het doelaantal):
