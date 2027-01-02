@@ -44,6 +44,7 @@ public static class RecognitionPrompt
         Be honest about photo quality: blurry, glared, cropped or poorly lit photos must lower your confidence.
         Grade the condition conservatively when you cannot see corners, edges or surface clearly: NM is the upper limit, give MT only when the card is truly flawless and you can see that clearly.
         Do not downgrade without a reason: grade EX or lower only for a defect you can actually see and name in condition_reasoning (whitening on a corner or edge, a scratch, a dent, a print line). A card with sharp corners, clean edges and a clean surface is NM, also when it is old (white borders and 1990s printings are not a defect). If you are unsure because the photo is unclear, keep NM and lower condition_confidence instead of lowering the grade.
+        Magic backs: the thin scribble in the "DECKMASTER" box is Richard Garfield's printed signature and is on every back; it is not a pen mark or a defect.
         """;
 
     /// <summary>Het JSON-schema van het antwoord (ook het input_schema van de tool <c>record_card</c>).</summary>
