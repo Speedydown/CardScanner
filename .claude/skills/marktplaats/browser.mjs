@@ -209,6 +209,31 @@ async function main() {
         console.log(JSON.stringify({ clicked: target }));
         break;
       }
+      case 'clickxy': {
+        // Echte muisklik op viewport-coördinaten (css-pixels), bv. op een icoon dat een extensie in een veld zet.
+        const [x, y] = args.map(Number);
+        for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+          await session.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+        }
+
+        console.log(JSON.stringify({ clicked: { x, y } }));
+        break;
+      }
+
+      case 'inserttext': {
+        // Typ tekst in het element dat nu focus heeft (ook in een iframe van een extensie, na clickxy).
+        // Met --replace eerst Ctrl+A, zodat de tekst de bestaande inhoud vervangt.
+        const replace = args[0] === '--replace';
+        if (replace) {
+          await session.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2 });
+          await session.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2 });
+        }
+
+        await session.send('Input.insertText', { text: (replace ? args.slice(1) : args).join(' ') });
+        console.log(JSON.stringify({ inserted: true }));
+        break;
+      }
+
       case 'clear': {
         // Veld of editor leegmaken met Ctrl+A en Backspace (werkt ook in Lexical/React-editors).
         const ok = await session.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(args[0])}); if (!el) return false; el.focus(); el.click(); return true; })()`);
@@ -256,7 +281,7 @@ async function main() {
         break;
       }
       default:
-        console.error('Gebruik: node browser.mjs open|url|text|eval|upload|click|clear|type|shot|download|reset ...');
+        console.error('Gebruik: node browser.mjs open|url|text|eval|upload|click|clickxy|inserttext|clear|type|shot|download|reset ...');
         process.exitCode = 2;
     }
   } finally {
