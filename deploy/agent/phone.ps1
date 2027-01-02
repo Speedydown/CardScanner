@@ -25,6 +25,8 @@ $work = 'C:\CardScanner\work'
 function Invoke-Adb { & $adb -s $serial @args }
 
 function Assert-Phone {
+    # adb-daemon los starten, anders erft hij de stdout-pipe en wacht de aanroeper (Bash-tool) eeuwig.
+    if (-not (Get-Process adb -ErrorAction SilentlyContinue)) { Start-Process $adb 'start-server' -WindowStyle Hidden -Wait }
     if ((& $adb -s $serial get-state 2>$null) -ne 'device') {
         & $adb connect $serial *> $null
         Start-Sleep 2
