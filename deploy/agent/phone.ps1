@@ -116,17 +116,20 @@ switch ($Command) {
         "$work\phone.png"
     }
     'push' {
-        Invoke-Adb shell mkdir -p /sdcard/Pictures/CardScanner | Out-Null
+        # Via /data/local/tmp en dan cp naar /storage/emulated/0: zo loopt het via de mediaopslag van Android
+        # en staat de foto meteen in de galerij (nieuwste eerst in elke foto-kiezer).
+        Invoke-Adb shell mkdir -p /storage/emulated/0/Pictures/CardScanner | Out-Null
         foreach ($f in $Rest) {
             $name = Split-Path $f -Leaf
-            Invoke-Adb push $f "/sdcard/Pictures/CardScanner/$name" | Out-Null
-            Invoke-Adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/CardScanner/$name" | Out-Null
+            Invoke-Adb push $f "/data/local/tmp/$name" *> $null
+            Invoke-Adb shell "cp '/data/local/tmp/$name' '/storage/emulated/0/Pictures/CardScanner/$name'; rm '/data/local/tmp/$name'" | Out-Null
         }
-        "gepusht: $($Rest.Count)"
+        Start-Sleep 2
+        $count = Invoke-Adb shell 'content query --uri content://media/external/images/media --projection relative_path | grep -c Pictures/CardScanner'
+        "gepusht: $($Rest.Count), in galerij: $count (album CardScanner; wacht 3 s in de kiezer tot de miniaturen geladen zijn)"
     }
     'clearphotos' {
-        Invoke-Adb shell 'for f in /sdcard/Pictures/CardScanner/*; do rm "$f"; am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file://$f" >/dev/null; done'
+        Invoke-Adb shell 'rm -f /storage/emulated/0/Pictures/CardScanner/*' | Out-Null
         'leeg'
-    }
-    default { throw "Onbekend commando '$Command'." }
+    }    default { throw "Onbekend commando '$Command'." }
 }
