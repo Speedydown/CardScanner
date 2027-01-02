@@ -14,11 +14,14 @@
 //   node browser.mjs download <url> <uit-bestand>  bestand van de CardScanner-server ophalen (foto's)
 //   node browser.mjs reset                      Marktplaats-tab sluiten (als hij hangt); de login blijft bewaard
 //
+// Per site (BROWSER_HOST) is er één vaste tab; het id staat in %TEMP%\cardscanner-browser-tabs.json. Dubbele tabs van
+// dezelfde site en lege tabs worden bij elke aanroep gesloten, zodat er geen nieuwe tabs blijven bijkomen.
 // Alles gebeurt in Ã©Ã©n vaste tab op www.marktplaats.nl; andere tabs (Cardmarket) blijven met rust.
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { resolve, join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { CdpSession, listTargets, DEFAULT_CDP_HOST, DEFAULT_CDP_PORT } from '../../../tools/cardmarket-poster/cdp.mjs';
 
 const HOST = process.env.CDP_HOST ?? DEFAULT_CDP_HOST;
@@ -35,12 +38,52 @@ const isMarktplaats = (url) => {
   }
 };
 
+// Per site één vaste tab: het id wordt onthouden, zodat ook een tab die even op een andere host staat (login-pagina,
+// betaalpagina) hergebruikt wordt in plaats van dat er steeds een nieuwe bij komt.
+const STATE_FILE = join(tmpdir(), 'cardscanner-browser-tabs.json');
+const isBlank = (url) => !url || url === 'about:blank' || /^(edge|chrome):\/\/newtab/.test(url);
+
+async function readState() {
+  try {
+    return JSON.parse(await readFile(STATE_FILE, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+async function closeTab(id) {
+  await fetch(`http://${HOST}:${PORT}/json/close/${id}`).catch(() => {});
+}
+
 async function marktplaatsTab() {
-  const targets = await listTargets({ host: HOST, port: PORT });
-  let tab = targets.find((t) => t.type === 'page' && isMarktplaats(t.url));
+  const targets = (await listTargets({ host: HOST, port: PORT })).filter((t) => t.type === 'page');
+  const state = await readState();
+  const remembered = targets.find((t) => t.id === state[SITE]);
+  const onSite = targets.filter((t) => isMarktplaats(t.url));
+  let tab = remembered ?? onSite[0];
+
+  // Opruimen: dubbele tabs van deze site en lege tabs (die blijven anders staan na een mislukte run).
+  for (const t of onSite) {
+    if (t !== tab) {
+      await closeTab(t.id);
+    }
+  }
+
+  const others = targets.filter((t) => t !== tab && !onSite.includes(t));
+  for (const t of others.filter((t) => isBlank(t.url))) {
+    if (others.length > 1) {
+      await closeTab(t.id);
+    }
+  }
+
   if (!tab) {
     const response = await fetch(`http://${HOST}:${PORT}/json/new?${encodeURIComponent(HOME)}`, { method: 'PUT' });
     tab = await response.json();
+  }
+
+  if (state[SITE] !== tab.id) {
+    state[SITE] = tab.id;
+    await writeFile(STATE_FILE, JSON.stringify(state)).catch(() => {});
   }
 
   // Een tab op de achtergrond wordt door Edge afgeremd en reageert dan niet meer op CDP: altijd eerst naar voren.
@@ -89,6 +132,10 @@ async function main() {
     for (const t of targets.filter((t) => t.type === 'page' && isMarktplaats(t.url))) {
       await fetch(`http://${HOST}:${PORT}/json/close/${t.id}`);
     }
+
+    const state = await readState();
+    delete state[SITE];
+    await writeFile(STATE_FILE, JSON.stringify(state)).catch(() => {});
 
     console.log(JSON.stringify({ closed: true }));
     return;
