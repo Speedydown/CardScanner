@@ -33,6 +33,11 @@ function Assert-Phone {
         if ((& $adb -s $serial get-state 2>$null) -ne 'device') { throw "Telefoon $serial niet bereikbaar via adb." }
     }
     Invoke-Adb shell input keyevent KEYCODE_WAKEUP | Out-Null
+    # Vergrendelscherm (zonder pincode) wegvegen; pocket mode blokkeert anders alle tikken.
+    if ((Invoke-Adb shell 'dumpsys window | grep -c "isKeyguardShowing=true"') -ne '0') {
+        Invoke-Adb shell 'settings put system oem_acc_anti_misoperation_screen 0; input swipe 540 1900 540 600 300' | Out-Null
+        Start-Sleep 1
+    }
 }
 
 function Get-Nodes {
@@ -71,14 +76,15 @@ switch ($Command) {
             "{0} | {1} | {2} | {3} | {4},{5}" -f $text, $desc, $id, $cls, $c[0], $c[1]
         }
     }
-    'tap' { Invoke-Adb shell input tap $Rest[0] $Rest[1] }
+    # Een gewone 'input tap' komt op de 6T niet aan; een korte druk (swipe van 120 ms op dezelfde plek) wel.
+    'tap' { Invoke-Adb shell input touchscreen swipe $Rest[0] $Rest[1] $Rest[0] $Rest[1] 120 }
     'taptext' {
         $want = $Rest -join ' '
         $n = Get-Nodes | Where-Object { -not (Test-Secret $_) -and ($_.text -eq $want -or $_.'content-desc' -eq $want) } | Select-Object -First 1
         if (-not $n) { $n = Get-Nodes | Where-Object { -not (Test-Secret $_) -and ($_.text -like "*$want*" -or $_.'content-desc' -like "*$want*") } | Select-Object -First 1 }
         if (-not $n) { throw "Niets gevonden met tekst '$want'." }
         $c = Get-Center $n.bounds
-        Invoke-Adb shell input tap $c[0] $c[1]
+        Invoke-Adb shell input touchscreen swipe $c[0] $c[1] $c[0] $c[1] 120
         "getikt op '$($n.text)$($n.'content-desc')' ($($c[0]),$($c[1]))"
     }
     'type' {
