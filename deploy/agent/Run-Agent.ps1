@@ -43,7 +43,7 @@ try {
         $(if ($mayPost) { 'Dit is de ronde op het hele uur: nieuwe advertenties plaatsen mag (max. 1 per platform).' } else { 'Geen nieuwe advertenties plaatsen deze ronde (alleen op het hele uur).' })
 
     $psi = [Diagnostics.ProcessStartInfo]::new($claude.NodePath)
-    $psi.Arguments = "`"$($claude.CliPath)`" -p --output-format json --model $(if ($claude.Model) { $claude.Model } else { 'claude-sonnet-5-5' }) --dangerously-skip-permissions --setting-sources user --strict-mcp-config --no-session-persistence"
+    $psi.Arguments = "`"$($claude.CliPath)`" -p --output-format stream-json --verbose --model $(if ($claude.Model) { $claude.Model } else { 'claude-sonnet-5-5' }) --dangerously-skip-permissions --setting-sources user --strict-mcp-config --no-session-persistence"
     $psi.WorkingDirectory = "$root\work\agent"
     $psi.UseShellExecute = $false
     $psi.RedirectStandardInput = $true
@@ -60,24 +60,44 @@ try {
     if ($claude.GitBashPath) { $psi.EnvironmentVariables['CLAUDE_CODE_GIT_BASH_PATH'] = $claude.GitBashPath }
     $psi.EnvironmentVariables['PATH'] = "$root\tools\platform-tools;$(Split-Path $claude.NodePath);" + $psi.EnvironmentVariables['PATH']
 
+    # Verloop van de ronde (stream-json, per regel met seconden sinds de start) voor analyse.
+    $transcriptDir = "$root\logs\agent\transcripts"
+    New-Item -ItemType Directory -Force $transcriptDir | Out-Null
+    $transcript = Join-Path $transcriptDir ($started.ToString('yyyyMMdd-HHmm') + '.jsonl')
+    $writer = [IO.StreamWriter]::new($transcript, $false, [Text.UTF8Encoding]::new($false))
+    $writer.AutoFlush = $true
+
     $p = [Diagnostics.Process]::Start($psi)
-    $stdout = $p.StandardOutput.ReadToEndAsync()
     $stderr = $p.StandardError.ReadToEndAsync()
     $bytes = [Text.Encoding]::UTF8.GetBytes($prompt)
     $p.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
     $p.StandardInput.Close()
 
-    if (-not $p.WaitForExit($MaxMinutes * 60 * 1000)) {
-        & taskkill /PID $p.Id /T /F *> $null
-        throw "Ronde gestopt na $MaxMinutes minuten."
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $resultLine = $null
+    $timedOut = $false
+    $read = $p.StandardOutput.ReadLineAsync()
+    while ($true) {
+        if ($read.Wait(1000)) {
+            $line = $read.Result
+            if ($null -eq $line) { break }
+            $writer.WriteLine(('{0:N0}' -f $sw.Elapsed.TotalSeconds) + "`t" + $line)
+            if ($line -like '{"type":"result"*') { $resultLine = $line }
+            $read = $p.StandardOutput.ReadLineAsync()
+        }
+        if ($sw.Elapsed.TotalMinutes -ge $MaxMinutes) { $timedOut = $true; break }
     }
+    $writer.Dispose()
+    if ($timedOut) {
+        & taskkill /PID $p.Id /T /F *> $null
+        throw "Ronde gestopt na $MaxMinutes minuten (verloop: $transcript)."
+    }
+    $p.WaitForExit(30000) | Out-Null
     $run.exitCode = $p.ExitCode
-    $out = $stdout.Result
     $cli = $null
-    try { $cli = $out | ConvertFrom-Json } catch { }
-    $text = if ($cli) { $cli.result } else { $out }
+    if ($resultLine) { try { $cli = $resultLine | ConvertFrom-Json } catch { } }
+    $text = if ($cli) { $cli.result } else { '' }
     if ($cli -and $cli.is_error) { throw "Claude-fout: $($cli.result)" }
-
     # Het laatste JSON-object in het antwoord is het resultaat.
     $json = $null
     $m = [regex]::Matches($text, '(?s)\{.*\}')
@@ -89,7 +109,7 @@ try {
     }
     else {
         $run.summary = ($text -replace '\s+', ' ').Trim()
-        if ($run.exitCode -ne 0) { $run.error = ($stderr.Result -replace '\s+', ' ').Trim() }
+        if (-not $text) { $run.error = 'Geen resultaat van Claude: ' + (($stderr.Result -replace '\s+', ' ').Trim()) }
     }
 }
 catch {
@@ -102,5 +122,5 @@ finally {
     Move-Item $tmp $runFile -Force
     Remove-Item $lock -ErrorAction SilentlyContinue
     # Runs ouder dan 14 dagen opruimen.
-    Get-ChildItem $runsDir -Filter *.json | Where-Object LastWriteTime -lt (Get-Date).AddDays(-14) | Remove-Item -ErrorAction SilentlyContinue
+    Get-ChildItem $runsDir, "$root\logs\agent\transcripts" -File -ErrorAction SilentlyContinue | Where-Object LastWriteTime -lt (Get-Date).AddDays(-14) | Remove-Item -ErrorAction SilentlyContinue
 }
