@@ -121,7 +121,7 @@ switch ($Command) {
         Invoke-Adb shell mkdir -p /storage/emulated/0/Pictures/CardScanner | Out-Null
         foreach ($f in $Rest) {
             $name = Split-Path $f -Leaf
-            Invoke-Adb push $f "/data/local/tmp/$name" *> $null
+            cmd /c "`"$adb`" -s $serial push `"$f`" /data/local/tmp/$name >nul 2>&1"
             Invoke-Adb shell "cp '/data/local/tmp/$name' '/storage/emulated/0/Pictures/CardScanner/$name'; rm '/data/local/tmp/$name'" | Out-Null
         }
         Start-Sleep 2
