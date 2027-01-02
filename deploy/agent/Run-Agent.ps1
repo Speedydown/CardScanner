@@ -11,7 +11,7 @@
     - Resultaat: C:\CardScanner\logs\agent\runs\yyyyMMdd-HHmm.json met startedUtc, finishedUtc, exitCode, summary,
       items en error. GET /api/agent/runs leest die bestanden.
 #>
-param([int]$MaxMinutes = 13)
+param([int]$MaxMinutes = 25)
 
 $ErrorActionPreference = 'Stop'
 $root = 'C:\CardScanner'
